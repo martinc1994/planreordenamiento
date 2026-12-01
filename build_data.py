@@ -40,32 +40,53 @@ e = feats('LE_SECTOR5act.geojson')
 f6 = feats('LF_SECTOR6.geojson')
 gpk = feats('Recorrido Actual vs Linea E.gpkg.geojson')
 paradas_e_raw = feats('paradasLineaE.geojson')
+paradas_f_raw = feats('ParadasLineaF.geojson')
 
 RAMAL_TO_KEY = {
     'manantial sur': 'E-1',
     'san alberto': 'E-2',
     'b teran': 'E-3',
     'b 11 de marzo': 'E-4',
+    'mercofrut-autopista': 'F-1',
+    'villa amalia-san cayetano': 'F-2',
+    'villa angelina': 'F-3',
 }
 
-paradas_e_items = []
-for g, p in paradas_e_raw:
-    g_wgs = transform(tr.transform, g)
-    lon, lat = round(g_wgs.x, 6), round(g_wgs.y, 6)
-    norm_ramal = (p.get('Ramal') or '').lower().replace('°', '').strip()
-    route_key = RAMAL_TO_KEY.get(norm_ramal, '')
-    seq_raw = str(p.get('Secuencia', '')).strip()
-    seq = int(seq_raw) if seq_raw.isdigit() else 0
-    p_clean = {
-        **p,
-        "Secuencia": seq,
-        "route_key": route_key,
-        "lat": lat,
-        "lon": lon,
-    }
-    paradas_e_items.append((p_clean, {"type": "Point", "coordinates": [lon, lat]}))
+def process_paradas(raw_list, default_linea, default_sector):
+    out = []
+    for g, p in raw_list:
+        g_wgs = transform(tr.transform, g)
+        lon, lat = round(g_wgs.x, 6), round(g_wgs.y, 6)
+        norm_ramal = (p.get('Ramal') or '').lower().replace('°', '').strip()
+        route_key = RAMAL_TO_KEY.get(norm_ramal, '')
+        seq_raw = p.get('Secuencia', 0)
+        try:
+            seq = int(float(seq_raw))
+        except (ValueError, TypeError):
+            seq = 0
+        raw_id = p.get('id', '')
+        try:
+            clean_id = str(int(float(raw_id)))
+        except (ValueError, TypeError):
+            clean_id = str(raw_id)
+        p_clean = {
+            **p,
+            "id": clean_id,
+            "Linea": p.get("Linea") or default_linea,
+            "sector": default_sector,
+            "Secuencia": seq,
+            "route_key": route_key,
+            "lat": lat,
+            "lon": lon,
+        }
+        out.append((p_clean, {"type": "Point", "coordinates": [lon, lat]}))
+    return out
 
-paradas_e_items.sort(key=lambda item: (
+paradas_e_items = process_paradas(paradas_e_raw, "E", 5)
+paradas_f_items = process_paradas(paradas_f_raw, "F", 6)
+paradas_all_items = paradas_e_items + paradas_f_items
+
+paradas_all_items.sort(key=lambda item: (
     item[0].get('route_key', ''),
     item[0].get('Secuencia', 0),
     int(item[0]['id']) if str(item[0].get('id', '')).isdigit() else 0
@@ -227,7 +248,7 @@ DATA = {
     "actuales_afectados": fc([(p, pr(g)) for g, p in afectados_list]),
     "sectores": fc([(p, pr(g)) for g, p in sect]),
     "propuesta": fc([({**p, "sector": 5}, pr(g)) for g, p in e] + [({**p, "sector": 6}, pr(g)) for g, p in f6]),
-    "paradas_propuesta": fc(paradas_e_items),
+    "paradas_propuesta": fc(paradas_all_items),
     "recortes": fc([(p, mapping(transform(tr.transform, shape(m)))) for p, m in layers_clip]),
     "gpkg_E": fc([({"Long": p['Long']}, pr(g)) for g, p in gpk if g is not None and not g.is_empty]),
     "sin_cobertura": uncovered_fc,
@@ -238,5 +259,5 @@ with open(os.path.join(ROOT, 'web', 'data.js'), 'w', encoding='utf-8') as fh:
     fh.write('window.DATA = ' + json.dumps(DATA, ensure_ascii=False, separators=(',', ':')) + ';')
 print('actuales total:', len(actual_enriched), 'afectados (entran a 5/6):', len(afectados_list))
 print('sin cobertura features:', len(uncovered_features))
-print('paradas Linea E:', len(paradas_e_items))
+print('paradas Linea E:', len(paradas_e_items), 'paradas Linea F:', len(paradas_f_items), 'total:', len(paradas_all_items))
 print('ok')

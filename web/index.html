@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 
 <body>
@@ -157,6 +157,24 @@
               </div>
             </div>
             <label class="layer"><input type="checkbox" id="L-F"><i class="sw" style="background:#e4572e"></i><span>Propuesta Línea F<small>Sector 6 · Activar todos los 3 recorridos</small></span></label>
+            <!-- PARADAS REALES LÍNEA F (SECTOR 6 · INICIA DESACTIVADA) -->
+            <div class="sectors-control-card stops-control-card stops-f-card">
+              <div class="sectors-master-header">
+                <label class="layer layer-sectors-master"><input type="checkbox" id="L-paradas-f"><i class="sw sw-stop sw-stop-f"></i><span>Paradas Línea F (Reales)<small id="paradasFSubtxt">234 paradas reales disponibles (3 ramales)</small></span></label>
+                <button type="button" class="btn-toggle-sec-sub collapsed" id="btnToggleStopsFSub" title="Desplegar u ocultar paradas por ramal de Línea F">
+                  <span id="txtToggleStopsFSub">Ramales</span>
+                  <svg class="icon-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+              </div>
+              <div class="sectors-subpanel collapsed" id="stopsFSubpanel">
+                <div class="sectors-quick-bar">
+                  <button type="button" class="btn-sec-action" id="btnStopsFAll">Todas (3)</button>
+                  <button type="button" class="btn-sec-action" id="btnStopsFSync">Según activos</button>
+                  <button type="button" class="btn-sec-action" id="btnStopsFNone">Limpiar</button>
+                </div>
+                <div class="sectors-individual-list" id="stopsFRamalList"></div>
+              </div>
+            </div>
             <label class="layer"><input type="checkbox" id="L-cob"><i class="sw"
                 style="background:rgba(239,68,68,0.7);border:1px dashed #dc2626"></i><span>Zonas a &gt;350
                 m<small>Áreas sin cobertura de la propuesta (rojo)</small></span></label>
@@ -189,7 +207,7 @@
         <div class="map-info" id="mapInfo"><b>Tip:</b> tocá una línea o un sector.</div>
 
         <!-- SIMULATION COCKPIT OVERLAY -->
-        <div class="sim-cockpit" id="simCockpit" style="display:none">
+        <div class="sim-cockpit telemetry-open drawer-open" id="simCockpit" style="display:none">
           <!-- TOP TIMELINE & PLAYER BAR -->
           <div class="sim-player-bar">
             <div class="sim-time-display">
@@ -224,157 +242,254 @@
             </div>
 
             <div class="sim-bar-actions">
-              <button type="button" class="sim-btn-toggle-drawer on" id="simBtnToggleDrawer" title="Mostrar/Ocultar panel directivo">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
-                <span id="simDrawerBtnTxt">Panel Directiva</span>
+              <button type="button" class="sim-btn-toggle-drawer on" id="simBtnToggleTelemetry" title="Mostrar u ocultar métricas y telemetría (izquierda)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><rect x="7" y="10" width="3" height="7"/><rect x="12" y="6" width="3" height="11"/><rect x="17" y="13" width="3" height="4"/></svg>
+                <span id="simTelemetryBtnTxt">Telemetría</span>
+              </button>
+              <button type="button" class="sim-btn-toggle-drawer on" id="simBtnToggleDrawer" title="Mostrar u ocultar panel de parámetros (derecha)">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+                <span id="simDrawerBtnTxt">Parámetros</span>
               </button>
               <button type="button" class="sim-btn-close" id="simBtnClose" title="Salir de la simulación">✕</button>
             </div>
           </div>
 
-          <!-- EXECUTIVE DRAWER (CONFIG & METRICS) -->
-          <div class="sim-drawer open" id="simDrawer">
-            <div class="sim-drawer-content">
+          <!-- PESTAÑAS LATERALES RÁPIDAS CUANDO LOS PANELES ESTÁN OCULTOS -->
+          <button type="button" class="sim-edge-tab left" id="simEdgeTabLeft" title="Desplegar Métricas y Telemetría">
+            <span>📊 Telemetría ›</span>
+          </button>
+          <button type="button" class="sim-edge-tab right" id="simEdgeTabRight" title="Desplegar Panel de Parámetros">
+            <span>‹ ⚙️ Parámetros</span>
+          </button>
 
-              <!-- COLUMNA 1: CONFIGURACIÓN OPERATIVA -->
-              <div class="sim-col sim-col-config">
-                <div class="sim-col-header">
-                  <span class="sim-col-tag">Configuración</span>
-                  <h4>Parámetros Operativos</h4>
+          <!-- PANEL IZQUIERDO VERTICAL: RESULTADOS DEL MODELO Y TELEMETRÍA EN VIVO -->
+          <aside class="sim-side-panel sim-telemetry-panel open" id="simTelemetryPanel">
+            <div class="sim-side-header">
+              <div class="sim-side-title-wrap">
+                <span class="sim-col-tag green">Resultados</span>
+                <h4>Métricas &amp; Telemetría</h4>
+              </div>
+              <button type="button" class="sim-side-collapse-btn" id="simBtnCollapseLeft" title="Ocultar panel de telemetría">«</button>
+            </div>
+
+            <div class="sim-side-scroll">
+              <div class="sim-kpis-grid compact">
+                <div class="sim-kpi-card highlight">
+                  <span class="sim-kpi-lbl">Frecuencia (Headway)</span>
+                  <b class="sim-kpi-num" id="simKpiHeadway">—</b>
+                  <small class="sim-kpi-desc">Intervalo entre coches</small>
                 </div>
+                <div class="sim-kpi-card">
+                  <span class="sim-kpi-lbl">Ciclo Completo</span>
+                  <b class="sim-kpi-num" id="simKpiCycle">—</b>
+                  <small class="sim-kpi-desc">Vuelta redonda total</small>
+                </div>
+                <div class="sim-kpi-card">
+                  <span class="sim-kpi-lbl">Vel. Comercial</span>
+                  <b class="sim-kpi-num" id="simKpiSpeed">—</b>
+                  <small class="sim-kpi-desc">Efectiva con paradas</small>
+                </div>
+                <div class="sim-kpi-card">
+                  <span class="sim-kpi-lbl">Espera Media</span>
+                  <b class="sim-kpi-num" id="simKpiWait">—</b>
+                  <small class="sim-kpi-desc">Teórica (H / 2)</small>
+                </div>
+              </div>
 
+              <div class="sim-split-card compact">
+                <div class="sim-split-header">
+                  <span>Distribución Territorial</span>
+                  <b id="simTotalStopsBadge">0 paradas</b>
+                </div>
+                <div class="sim-split-bar">
+                  <div class="sim-split-seg peri" id="simBarPeri" style="width:65%" title="Periferia"></div>
+                  <div class="sim-split-seg centro" id="simBarCentro" style="width:35%" title="Centro"></div>
+                </div>
+                <div class="sim-split-legend stacked">
+                  <div><span class="dot peri"></span> Periferia: <b id="simPeriStats">—</b></div>
+                  <div><span class="dot centro"></span> Centro: <b id="simCentroStats">—</b></div>
+                </div>
+              </div>
+
+              <div class="sim-telemetry-section">
+                <div class="sim-col-header">
+                  <span class="sim-col-tag blue">En Vivo</span>
+                  <h4>Telemetría de la Flota</h4>
+                </div>
+                <div class="sim-fleet-scroll tall" id="simFleetList"></div>
+              </div>
+            </div>
+          </aside>
+
+          <!-- PANEL DERECHO VERTICAL: PARÁMETROS OPERATIVOS (BLOQUES SECUENCIALES) -->
+          <aside class="sim-side-panel sim-drawer open" id="simDrawer">
+            <div class="sim-side-header">
+              <div class="sim-side-title-wrap">
+                <span class="sim-col-tag">Directiva</span>
+                <h4>Parámetros Operativos</h4>
+              </div>
+              <button type="button" class="sim-side-collapse-btn" id="simBtnCollapseRight" title="Ocultar panel de parámetros">»</button>
+            </div>
+
+            <div class="sim-side-scroll sim-params-stack">
+              <!-- BLOQUE 1: RECORRIDO -->
+              <div class="sim-group-box">
+                <span class="sim-box-title">1 · Recorrido Propuesto</span>
                 <div class="sim-field">
-                  <label for="simRouteSelect">Recorrido Propuesto (7 disponibles):</label>
                   <select id="simRouteSelect" class="sim-select"></select>
                 </div>
+              </div>
 
-                <div class="sim-field-grid">
-                  <div class="sim-field">
-                    <label for="simFleetInput">Flota en circulación:
-                      <b class="sim-val-badge" id="simFleetVal">9 unidades</b>
-                    </label>
-                    <div class="sim-slider-row">
-                      <input type="range" id="simFleetInput" min="1" max="20" value="9" step="1">
-                    </div>
-                  </div>
-                  <div class="sim-field">
-                    <label for="simDwellInput">Detención en parada:
-                      <b class="sim-val-badge" id="simDwellVal">20 seg</b>
-                    </label>
-                    <div class="sim-slider-row">
-                      <input type="range" id="simDwellInput" min="5" max="45" value="20" step="5">
-                    </div>
+              <!-- BLOQUE 2: FLOTA Y DETENCIÓN -->
+              <div class="sim-group-box">
+                <span class="sim-box-title">2 · Flota y Regulación</span>
+                <div class="sim-field">
+                  <label for="simFleetInput">Flota en circulación:
+                    <b class="sim-val-badge" id="simFleetVal">9 unidades</b>
+                  </label>
+                  <div class="sim-slider-row">
+                    <input type="range" id="simFleetInput" min="1" max="20" value="9" step="1">
                   </div>
                 </div>
-
+                <div class="sim-field">
+                  <label for="simDwellInput">Detención promedio en parada:
+                    <b class="sim-val-badge" id="simDwellVal">30 seg</b>
+                  </label>
+                  <div class="sim-slider-row">
+                    <input type="range" id="simDwellInput" min="5" max="60" value="30" step="5">
+                  </div>
+                </div>
                 <div class="sim-dispatch-criterion-box" id="simDispatchBox">
                   <span class="sim-dispatch-icon">⚖️</span>
                   <span><b>Origen-Destino:</b> <span id="simDispatchSplitTxt">65% Cabecera Barrio (6 coches) · 35% Punto Céntrico (3 coches)</span></span>
                 </div>
+              </div>
 
-                <div class="sim-group-box sim-real-stops-card" id="simRealStopsBox">
-                  <div class="sim-stops-source-header">
-                    <span class="sim-box-title">Esquema de Paradas Reales</span>
-                    <span class="sim-badge-source reales" id="simBadgeSource">GeoJSON Real</span>
-                  </div>
-                  <div class="sim-real-card-inner">
-                    <div class="sim-real-card-icon">🚏</div>
-                    <div>
-                      <b id="simRealStopsCountTxt">81 paradas reales (Plan de Reordenamiento)</b>
-                      <small id="simRealStopsDescTxt">Puntos relevados por Ramal y Secuencia (paradasLineaE.geojson)</small>
-                    </div>
-                  </div>
+              <!-- BLOQUE 3: RELEVAMIENTO REAL EN TERRITORIO (SI APLICA) -->
+              <div class="sim-group-box sim-field-survey-card" id="simFieldSurveyBox" style="display:none">
+                <div class="sim-stops-source-header">
+                  <span class="sim-box-title">3 · Relevamiento en Territorio</span>
+                  <span class="sim-badge-source field" id="simFieldCycleBadge">91 min Valle</span>
                 </div>
-
-                <div class="sim-group-box">
-                  <span class="sim-box-title">Velocidades Comerciales (km/h)</span>
-                  <div class="sim-inputs-two">
-                    <div class="sim-input-pill">
-                      <label>En Periferia (20–25)</label>
-                      <div class="sim-input-wrap">
-                        <input type="number" id="simSpeedPeri" value="22" step="1" min="10" max="45">
-                        <span>km/h</span>
-                      </div>
-                    </div>
-                    <div class="sim-input-pill">
-                      <label>En Centro (15–20)</label>
-                      <div class="sim-input-wrap">
-                        <input type="number" id="simSpeedCentro" value="16" step="1" min="8" max="35">
-                        <span>km/h</span>
-                      </div>
-                    </div>
-                  </div>
+                <div class="sim-scenario-toggle" id="simFieldScenarioGroup">
+                  <button type="button" class="sim-scen-btn on" data-scenario="valle">🟢 Valle (91m)</button>
+                  <button type="button" class="sim-scen-btn" data-scenario="pico">🔴 Pico (100m)</button>
+                  <button type="button" class="sim-scen-btn" data-scenario="auto">⏱️ Auto</button>
                 </div>
-
-                <div class="sim-toggles-row">
-                  <label class="sim-check-label"><input type="checkbox" id="simCheckStops" checked> <span>Ver paradas en mapa</span></label>
-                  <label class="sim-check-label"><input type="checkbox" id="simCheckCentroArea" checked> <span>Área Centro (Macrocentro)</span></label>
+                <div class="sim-field-note" id="simFieldNote">
+                  9 segmentos medidos en territorio (circulación + paradas). Velocidad real calibrada tramo a tramo.
                 </div>
               </div>
 
-              <!-- COLUMNA 2: RESULTADOS Y MÉTRICAS PARA DIRECTIVA -->
-              <div class="sim-col sim-col-metrics">
-                <div class="sim-col-header">
-                  <span class="sim-col-tag green">Resultados del Modelo</span>
-                  <h4>Métricas Operativas para la Directiva</h4>
+              <!-- BLOQUE 4: PARADAS REALES (GEOJSON) -->
+              <div class="sim-group-box sim-real-stops-card" id="simRealStopsBox">
+                <div class="sim-stops-source-header">
+                  <span class="sim-box-title">Paradas Reales (GeoJSON)</span>
+                  <span class="sim-badge-source reales" id="simBadgeSource">GeoJSON Real</span>
                 </div>
-
-                <div class="sim-kpis-grid">
-                  <div class="sim-kpi-card highlight">
-                    <span class="sim-kpi-lbl">Frecuencia de paso (Headway)</span>
-                    <b class="sim-kpi-num" id="simKpiHeadway">—</b>
-                    <small class="sim-kpi-desc">Intervalo entre colectivos en cada parada</small>
+                <div class="sim-real-card-inner">
+                  <div class="sim-real-card-icon">🚏</div>
+                  <div>
+                    <b id="simRealStopsCountTxt">81 paradas reales (Plan de Reordenamiento)</b>
+                    <small id="simRealStopsDescTxt">Puntos relevados por Ramal y Secuencia</small>
                   </div>
-                  <div class="sim-kpi-card">
-                    <span class="sim-kpi-lbl">Tiempo de Vuelta Completa (Ciclo)</span>
-                    <b class="sim-kpi-num" id="simKpiCycle">—</b>
-                    <small class="sim-kpi-desc">Ida y vuelta completa con detenciones y cabecera</small>
-                  </div>
-                  <div class="sim-kpi-card">
-                    <span class="sim-kpi-lbl">Velocidad Comercial Global</span>
-                    <b class="sim-kpi-num" id="simKpiSpeed">—</b>
-                    <small class="sim-kpi-desc">Efectiva de punta a punta con paradas</small>
-                  </div>
-                  <div class="sim-kpi-card">
-                    <span class="sim-kpi-lbl">Espera Media del Pasajero</span>
-                    <b class="sim-kpi-num" id="simKpiWait">—</b>
-                    <small class="sim-kpi-desc">Tiempo de espera teórico medio (H / 2)</small>
-                  </div>
-                </div>
-
-                <div class="sim-split-card">
-                  <div class="sim-split-header">
-                    <span>Distribución Territorial de Tiempo y Paradas</span>
-                    <b id="simTotalStopsBadge">0 paradas</b>
-                  </div>
-                  <div class="sim-split-bar">
-                    <div class="sim-split-seg peri" id="simBarPeri" style="width:65%" title="Periferia"></div>
-                    <div class="sim-split-seg centro" id="simBarCentro" style="width:35%" title="Centro"></div>
-                  </div>
-                  <div class="sim-split-legend">
-                    <div><span class="dot peri"></span> Periferia: <b id="simPeriStats">—</b></div>
-                    <div><span class="dot centro"></span> Centro: <b id="simCentroStats">—</b></div>
-                  </div>
-                </div>
-
-                <div class="sim-report-cta">
-                  <button type="button" class="sim-btn-report" id="simBtnCopyReport">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                    Copiar Ficha de Simulación para Directiva
-                  </button>
-                  <span class="sim-report-copied" id="simReportCopied" style="display:none">✓ ¡Copiado al portapapeles!</span>
                 </div>
               </div>
 
-              <!-- COLUMNA 3: TELEMETRÍA DE UNIDADES EN CIRCULACIÓN -->
-              <div class="sim-col sim-col-fleet">
-                <div class="sim-col-header">
-                  <span class="sim-col-tag blue">Monitoreo en Vivo</span>
-                  <h4>Telemetría de la Flota</h4>
+              <!-- BLOQUE 5: VELOCIDADES COMERCIALES -->
+              <div class="sim-group-box" id="simSpeedsBox">
+                <span class="sim-box-title">Velocidades Comerciales (km/h)</span>
+                <div class="sim-inputs-two">
+                  <div class="sim-input-pill">
+                    <label>Periferia (20–25)</label>
+                    <div class="sim-input-wrap">
+                      <input type="number" id="simSpeedPeri" value="22" step="1" min="10" max="45">
+                      <span>km/h</span>
+                    </div>
+                  </div>
+                  <div class="sim-input-pill">
+                    <label>Centro (15–20)</label>
+                    <div class="sim-input-wrap">
+                      <input type="number" id="simSpeedCentro" value="16" step="1" min="8" max="35">
+                      <span>km/h</span>
+                    </div>
+                  </div>
                 </div>
-                <div class="sim-fleet-scroll" id="simFleetList"></div>
               </div>
 
+              <!-- BLOQUE 6: CAPAS DEL SIMULADOR -->
+              <div class="sim-group-box">
+                <span class="sim-box-title">Capas en Mapa</span>
+                <div class="sim-toggles-row vertical">
+                  <label class="sim-check-label"><input type="checkbox" id="simCheckStops" checked> <span>Ver paradas reales en mapa</span></label>
+                  <label class="sim-check-label"><input type="checkbox" id="simCheckCentroArea" checked> <span>Ver Área Centro (Macrocentro)</span></label>
+                </div>
+              </div>
+
+              <!-- BLOQUE 7: DICTAMEN EJECUTIVO -->
+              <div class="sim-report-cta vertical">
+                <button type="button" class="sim-btn-report full" id="simBtnCopyReport">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  Copiar Ficha de Simulación para Directiva
+                </button>
+                <span class="sim-report-copied" id="simReportCopied" style="display:none">✓ ¡Copiado al portapapeles!</span>
+              </div>
+            </div>
+          </aside>
+
+          <!-- BOTÓN EN LIENZO Y VISOR FLOTANTE DE VIDEO / RELEVAMIENTO EN TERRITORIO -->
+          <div class="sim-canvas-field-dock" id="simFieldDock" style="display:none">
+            <button type="button" class="field-cam-toggle on" id="btnToggleFieldCam" title="Mostrar u ocultar el visor de video y observaciones por segmento">
+              <span class="fc-dot"></span>
+              <span id="txtToggleFieldCam">🎥 Vista en Territorio: activada</span>
+            </button>
+
+            <div class="field-cam-card" id="simFieldCamCard">
+              <div class="fc-header">
+                <div class="fc-unit-nav">
+                  <button type="button" class="fc-icon-btn" id="fcPrevBus" title="Unidad anterior">‹</button>
+                  <span class="fc-unit-badge" id="fcUnitBadge">🚍 Coche 01</span>
+                  <button type="button" class="fc-icon-btn" id="fcNextBus" title="Unidad siguiente">›</button>
+                </div>
+                <div class="fc-header-actions">
+                  <button type="button" class="fc-follow-btn" id="fcBtnFollow" title="Seguir con la cámara del mapa a la unidad seleccionada">📍 Seguir</button>
+                  <button type="button" class="fc-icon-btn" id="fcBtnClose" title="Ocultar visor">✕</button>
+                </div>
+              </div>
+
+              <div class="fc-media-stage" id="fcMediaStage">
+                <video id="fcVideo" class="fc-video" muted playsinline loop controls style="display:none"></video>
+                <img id="fcImage" class="fc-image" alt="Registro fotográfico del segmento" style="display:none">
+                <div class="fc-media-placeholder" id="fcMediaPlaceholder">
+                  <div class="fc-ph-top">
+                    <span class="fc-zone-pill" id="fcPhZone">Centro</span>
+                    <span class="fc-sev-pill" id="fcPhSev">Colapso céntrico</span>
+                  </div>
+                  <div class="fc-ph-cam">🎥</div>
+                  <div class="fc-ph-title" id="fcPhTitle">Segmento 36 – 45</div>
+                  <div class="fc-ph-sub" id="fcPhHint">Colocá <code>web/media/F-1/seg_36_45.mp4</code> para reproducción automática</div>
+                  <button type="button" class="fc-attach-btn" id="fcBtnAttachLocal">📎 Cargar video o foto local</button>
+                </div>
+                <div class="fc-media-switcher" id="fcMediaSwitcher" style="display:none"></div>
+                <input type="file" id="fcLocalFileInput" accept="video/*,image/*" style="display:none">
+              </div>
+
+              <div class="fc-body">
+                <div class="fc-meta-row">
+                  <span class="fc-seg-badge" id="fcSegBadge">Segmento 36 – 45</span>
+                  <span class="fc-metric-chip" id="fcSegTime">⏱️ 21 min (Acum. 91)</span>
+                  <span class="fc-metric-chip speed" id="fcSegSpeed">11,1 km/h</span>
+                </div>
+                <div class="fc-streets" id="fcSegStreets">Córdoba / Santiago / Salta / Jujuy / San Lorenzo / Av. Sáenz Peña</div>
+                <div class="fc-progress-track">
+                  <div class="fc-progress-fill" id="fcSegProgressBar" style="width:0%"></div>
+                </div>
+                <div class="fc-obs-box">
+                  <span class="fc-obs-lbl">Observación de campo:</span>
+                  <p id="fcSegObs">—</p>
+                </div>
+                <div class="fc-seg-strip" id="fcSegStrip" title="Hacé clic en un segmento para inspeccionar ese tramo"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -684,8 +799,9 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="data.js?v=5"></script>
-  <script src="app.js?v=7"></script>
+  <script src="data.js?v=6"></script>
+  <script src="relevamientos.js?v=1"></script>
+  <script src="app.js?v=10"></script>
 </body>
 
 </html>

@@ -330,13 +330,21 @@
   const getPropKey = f => `${f.properties.Linea}-${f.properties.fid}`;
   const getPropColor = f => (f.properties.sector === 5 ? E_COL : F_COL)[(f.properties.fid - 1) % (f.properties.sector === 5 ? E_COL.length : F_COL.length)];
 
-  // ---------- PARADAS REALES DE LA PROPUESTA (SECTOR 5 · LÍNEA E · paradasLineaE.geojson) ----------
+  // ---------- PARADAS REALES DE LA PROPUESTA (LÍNEA E · SECTOR 5 + LÍNEA F · SECTOR 6) ----------
   const LINEA_E_ROUTES = [
-    { key: 'E-1', ramal: 'Manantial Sur', label: 'Manantial Sur', color: E_COL[0] },
-    { key: 'E-2', ramal: 'San Alberto', label: 'San Alberto', color: E_COL[1] },
-    { key: 'E-3', ramal: 'B Teran', label: 'B° Terán', color: E_COL[2] },
-    { key: 'E-4', ramal: 'B 11 de Marzo', label: 'B 11 de Marzo', color: E_COL[3] }
+    { key: 'E-1', linea: 'E', sector: 5, ramal: 'Manantial Sur', label: 'Manantial Sur', color: E_COL[0], sourceFile: 'paradasLineaE.geojson' },
+    { key: 'E-2', linea: 'E', sector: 5, ramal: 'San Alberto', label: 'San Alberto', color: E_COL[1], sourceFile: 'paradasLineaE.geojson' },
+    { key: 'E-3', linea: 'E', sector: 5, ramal: 'B Teran', label: 'B° Terán', color: E_COL[2], sourceFile: 'paradasLineaE.geojson' },
+    { key: 'E-4', linea: 'E', sector: 5, ramal: 'B 11 de Marzo', label: 'B 11 de Marzo', color: E_COL[3], sourceFile: 'paradasLineaE.geojson' }
   ];
+
+  const LINEA_F_ROUTES = [
+    { key: 'F-1', linea: 'F', sector: 6, ramal: 'Mercofrut-Autopista', label: 'Mercofrut-Autopista', color: F_COL[0], sourceFile: 'ParadasLineaF.geojson' },
+    { key: 'F-2', linea: 'F', sector: 6, ramal: 'Villa Amalia-San Cayetano', label: 'Villa Amalia-San Cayetano', color: F_COL[1], sourceFile: 'ParadasLineaF.geojson' },
+    { key: 'F-3', linea: 'F', sector: 6, ramal: 'Villa Angelina', label: 'Villa Angelina', color: F_COL[2], sourceFile: 'ParadasLineaF.geojson' }
+  ];
+
+  const ALL_REAL_STOP_ROUTES = [...LINEA_E_ROUTES, ...LINEA_F_ROUTES];
 
   function normalizeRamalName(s) {
     return (s || '').toLowerCase().replace(/°/g, '').replace(/\s+/g, ' ').trim();
@@ -344,7 +352,7 @@
 
   function getRealStopsForRoute(routeKey) {
     if (!D.paradas_propuesta || !D.paradas_propuesta.features) return [];
-    const meta = LINEA_E_ROUTES.find(r => r.key === routeKey);
+    const meta = ALL_REAL_STOP_ROUTES.find(r => r.key === routeKey);
     if (!meta) return [];
     const targetNorm = normalizeRamalName(meta.ramal);
     return D.paradas_propuesta.features
@@ -363,7 +371,8 @@
 
   const lMapStopsGroup = L.layerGroup().addTo(map);
   const activeStopRamals = new Set(); // Inicia vacía para que el lienzo arranque en blanco
-  let stopsManualOverride = true;
+  let stopsManualOverrideE = true;
+  let stopsManualOverrideF = true;
   let isSimActive = false;
 
   const ParadasControl = L.Control.extend({
@@ -372,16 +381,23 @@
       const b = L.DomUtil.create('button', 'paradas-toggle on');
       b.type = 'button';
       b.id = 'paradasToggle';
-      b.innerHTML = '<span class="pdot"></span><span class="ptxt">🚏 Paradas Línea E</span>';
-      b.title = 'Mostrar u ocultar las paradas reales de Línea E (Sector 5)';
+      b.innerHTML = '<span class="pdot"></span><span class="ptxt">🚏 Paradas reales</span>';
+      b.title = 'Mostrar u ocultar las paradas reales activas (Línea E y Línea F)';
       L.DomEvent.disableClickPropagation(b);
       b.addEventListener('click', () => {
         if (activeStopRamals.size > 0) {
-          stopsManualOverride = true;
+          stopsManualOverrideE = true;
+          stopsManualOverrideF = true;
           activeStopRamals.clear();
         } else {
-          stopsManualOverride = false;
-          syncStopRamalsWithActiveRoutes(true);
+          const activeAnyE = LINEA_E_ROUTES.some(r => activeProposedLayers.has(r.key));
+          const activeAnyF = LINEA_F_ROUTES.some(r => activeProposedLayers.has(r.key));
+          if (activeAnyE) { stopsManualOverrideE = false; syncLineStopsWithActiveRoutes('E', true); }
+          if (activeAnyF) { stopsManualOverrideF = false; syncLineStopsWithActiveRoutes('F', true); }
+          if (!activeAnyE && !activeAnyF) {
+            stopsManualOverrideE = false;
+            syncLineStopsWithActiveRoutes('E', true);
+          }
         }
         updateMapStops();
       });
@@ -390,28 +406,34 @@
   });
   const paradasBtn = new ParadasControl().addTo(map).getContainer();
 
-  function syncStopRamalsWithActiveRoutes(forceEnable = false) {
-    if (stopsManualOverride && !forceEnable) return;
-    const activeEKeys = LINEA_E_ROUTES
-      .map(r => r.key)
-      .filter(k => activeProposedLayers.has(k));
+  function syncLineStopsWithActiveRoutes(linea, forceEnable = false) {
+    const routes = linea === 'F' ? LINEA_F_ROUTES : LINEA_E_ROUTES;
+    const isManual = linea === 'F' ? stopsManualOverrideF : stopsManualOverrideE;
+    if (isManual && !forceEnable) return;
 
-    activeStopRamals.clear();
-    if (activeEKeys.length > 0) {
-      activeEKeys.forEach(k => activeStopRamals.add(k));
+    const activeKeys = routes.map(r => r.key).filter(k => activeProposedLayers.has(k));
+    routes.forEach(r => activeStopRamals.delete(r.key));
+    if (activeKeys.length > 0) {
+      activeKeys.forEach(k => activeStopRamals.add(k));
     } else {
-      LINEA_E_ROUTES.forEach(r => activeStopRamals.add(r.key));
+      routes.forEach(r => activeStopRamals.add(r.key));
     }
   }
 
-  function renderStopsRamalList() {
-    const container = $('#stopsRamalList');
+  function syncStopRamalsWithActiveRoutes(forceEnable = false) {
+    syncLineStopsWithActiveRoutes('E', forceEnable);
+    syncLineStopsWithActiveRoutes('F', forceEnable);
+  }
+
+  function renderStopsRamalListForLine(linea, containerId) {
+    const container = $(containerId);
     if (!container) return;
-    container.innerHTML = LINEA_E_ROUTES.map(r => {
+    const routes = linea === 'F' ? LINEA_F_ROUTES : LINEA_E_ROUTES;
+    container.innerHTML = routes.map(r => {
       const count = getRealStopsForRoute(r.key).length;
       const isChecked = activeStopRamals.has(r.key);
       return `
-        <div class="sec-item-row ${isChecked ? 'active' : ''}" data-stop-key="${r.key}">
+        <div class="sec-item-row ${isChecked ? 'active' : ''}" data-stop-key="${r.key}" data-stop-line="${linea}">
           <input type="checkbox" class="sec-item-cb" id="stop-cb-${r.key}" ${isChecked ? 'checked' : ''}>
           <i class="sec-item-sw" style="background:${r.color};border-radius:50%"></i>
           <div class="sec-item-info">
@@ -426,7 +448,7 @@
       const row = e.target.closest('.sec-item-row');
       if (!row) return;
       const key = row.dataset.stopKey;
-      stopsManualOverride = true;
+      if (linea === 'F') stopsManualOverrideF = true; else stopsManualOverrideE = true;
       if (activeStopRamals.has(key)) {
         activeStopRamals.delete(key);
       } else {
@@ -437,11 +459,13 @@
     });
   }
 
-  function syncStopsLayerUI(totalRendered) {
-    const cbMaster = $('#L-paradas-e');
-    const countRamals = activeStopRamals.size;
+  function syncSingleLineStopsUI(linea, cbId, subtxtId, listId, renderedCount) {
+    const routes = linea === 'F' ? LINEA_F_ROUTES : LINEA_E_ROUTES;
+    const activeKeys = routes.filter(r => activeStopRamals.has(r.key));
+    const countRamals = activeKeys.length;
+    const cbMaster = $(cbId);
     if (cbMaster) {
-      if (countRamals === LINEA_E_ROUTES.length) {
+      if (countRamals === routes.length) {
         cbMaster.checked = true;
         cbMaster.indeterminate = false;
       } else if (countRamals > 0) {
@@ -453,36 +477,44 @@
       }
     }
 
-    const subtxt = $('#paradasESubtxt');
+    const subtxt = $(subtxtId);
     if (subtxt) {
-      const totalAll = (D.paradas_propuesta && D.paradas_propuesta.features) ? D.paradas_propuesta.features.length : 0;
+      const totalLine = routes.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
+      const secNumTxt = linea === 'F' ? 6 : 5;
       if (countRamals === 0) {
-        subtxt.textContent = `${totalAll} paradas reales disponibles (desactivadas)`;
-      } else if (countRamals === LINEA_E_ROUTES.length) {
-        subtxt.textContent = `${totalRendered} paradas · 4 ramales (Sector 5)`;
+        subtxt.textContent = `${totalLine} paradas reales disponibles (${routes.length} ramales)`;
+      } else if (countRamals === routes.length) {
+        subtxt.textContent = `${renderedCount} paradas · ${routes.length} ramales (Sector ${secNumTxt})`;
       } else {
-        const names = LINEA_E_ROUTES.filter(r => activeStopRamals.has(r.key)).map(r => r.label).join(', ');
-        subtxt.textContent = `${totalRendered} paradas · ${names}`;
+        const names = activeKeys.map(r => r.label).join(', ');
+        subtxt.textContent = `${renderedCount} paradas · ${names}`;
       }
     }
 
-    LINEA_E_ROUTES.forEach(r => {
+    routes.forEach(r => {
       const isActive = activeStopRamals.has(r.key);
-      const row = $(`#stopsRamalList .sec-item-row[data-stop-key="${r.key}"]`);
+      const row = $(`${listId} .sec-item-row[data-stop-key="${r.key}"]`);
       const cb = $(`#stop-cb-${r.key}`);
       if (row) row.classList.toggle('active', isActive);
       if (cb) cb.checked = isActive;
     });
+  }
 
+  function syncStopsLayerUI(countE, countF) {
+    syncSingleLineStopsUI('E', '#L-paradas-e', '#paradasESubtxt', '#stopsRamalList', countE);
+    syncSingleLineStopsUI('F', '#L-paradas-f', '#paradasFSubtxt', '#stopsFRamalList', countF);
+
+    const totalRendered = countE + countF;
     if (paradasBtn) {
-      const anyActiveE = LINEA_E_ROUTES.some(r => activeProposedLayers.has(r.key));
-      paradasBtn.style.display = (isSimActive || (countRamals === 0 && !anyActiveE)) ? 'none' : '';
-      paradasBtn.classList.toggle('on', countRamals > 0);
+      const anyActiveProp = ALL_REAL_STOP_ROUTES.some(r => activeProposedLayers.has(r.key));
+      paradasBtn.style.display = (isSimActive || (activeStopRamals.size === 0 && !anyActiveProp)) ? 'none' : '';
+      paradasBtn.classList.toggle('on', activeStopRamals.size > 0);
       const txtSpan = paradasBtn.querySelector('.ptxt');
       if (txtSpan) {
-        txtSpan.textContent = countRamals > 0
-          ? `🚏 Paradas Línea E (${totalRendered}): activadas`
-          : '🚏 Paradas Línea E: desactivadas';
+        const activeLines = [countE > 0 ? 'E' : null, countF > 0 ? 'F' : null].filter(Boolean).join('+');
+        txtSpan.textContent = activeStopRamals.size > 0
+          ? `🚏 Paradas L${activeLines} (${totalRendered}): activadas`
+          : '🚏 Paradas reales: desactivadas';
       }
     }
   }
@@ -491,22 +523,23 @@
     lMapStopsGroup.clearLayers();
 
     if (isSimActive) {
-      syncStopsLayerUI(0);
+      syncStopsLayerUI(0, 0);
       return;
     }
 
-    // Agrupar por coordenada para conservar todos los ramales y secuencias cuando comparten parada
+    // Agrupar por coordenada para conservar todos los ramales (E y F) y sus secuencias cuando comparten parada
     const grouped = new Map();
-    let totalEntries = 0;
+    let countE = 0;
+    let countF = 0;
 
-    LINEA_E_ROUTES.forEach(meta => {
+    ALL_REAL_STOP_ROUTES.forEach(meta => {
       if (!activeStopRamals.has(meta.key)) return;
       getRealStopsForRoute(meta.key).forEach(f => {
         const p = f.properties || {};
         const coords = f.geometry.coordinates;
         const lat = coords[1], lon = coords[0];
         const coordKey = `${lat.toFixed(5)}_${lon.toFixed(5)}`;
-        totalEntries++;
+        if (meta.linea === 'F') countF++; else countE++;
 
         if (!grouped.has(coordKey)) {
           grouped.set(coordKey, {
@@ -514,7 +547,6 @@
             lon,
             direccion: p.Direccion || 'Parada sin dirección',
             tipo: p.Tipo || 'Parada Simple',
-            linea: p.Linea || 'E',
             color: meta.color,
             entries: []
           });
@@ -525,6 +557,8 @@
         }
         g.entries.push({
           id: p.id,
+          linea: p.Linea || meta.linea,
+          sector: meta.sector,
           ramal: p.Ramal || meta.label,
           label: meta.label,
           secuencia: p.Secuencia,
@@ -535,7 +569,7 @@
       });
     });
 
-    syncStopsLayerUI(totalEntries);
+    syncStopsLayerUI(countE, countF);
 
     if (activeStopRamals.size === 0) return;
 
@@ -554,13 +588,13 @@
       });
 
       const ramalesTooltip = g.entries
-        .map(e => `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${e.color};margin-right:4px;"></span>${e.label} · <b>Sec. #${e.secuencia}</b>`)
+        .map(e => `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${e.color};margin-right:4px;"></span>L${e.linea} · ${e.label} · <b>Sec. #${e.secuencia}</b>`)
         .join('<br>');
 
       marker.bindTooltip(
         `<b>🚏 ${g.direccion}</b><br>` +
         `<small style="color:#fde68a">${g.tipo}</small><br>` +
-        `<small style="color:#e2e8f0">Línea ${g.linea} · ${ramalesTooltip}</small>`,
+        `<small style="color:#e2e8f0">${ramalesTooltip}</small>`,
         {
           direction: 'top',
           className: 'leaflet-tooltip'
@@ -569,13 +603,15 @@
 
       marker.on('click', () => {
         const typeCls = isRefugio ? 'refugio' : 'simple';
+        const uniqueLines = [...new Set(g.entries.map(e => e.linea))];
+        const lineBadges = uniqueLines.map(ln => `<span class="tag ${ln === 'F' ? 'f' : 'e'}">Línea ${ln} · Sector ${ln === 'F' ? 6 : 5}</span>`).join(' ');
         const ramalDetails = g.entries.map(e =>
-          `<div style="margin-top:3px;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${e.color};margin-right:5px;"></span><b>${e.ramal}</b> · Secuencia <b>#${e.secuencia}</b> <small style="color:#64748b">(ID ${e.id})</small></div>`
+          `<div style="margin-top:3px;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${e.color};margin-right:5px;"></span><b>Línea ${e.linea} · ${e.ramal}</b> · Secuencia <b>#${e.secuencia}</b> <small style="color:#64748b">(ID ${e.id})</small></div>`
         ).join('');
         setInfo(`<h5>🚏 ${g.direccion}</h5>
           <div class="m">
             <span class="stop-type-badge ${typeCls}">${g.tipo}</span>
-            <span class="tag e">Línea ${g.linea} · Sector 5</span>
+            ${lineBadges}
             ${ramalDetails}
             <div style="margin-top:5px;"><small style="color:#64748b">Coordenadas: ${g.lat.toFixed(6)}, ${g.lon.toFixed(6)}</small></div>
           </div>`, marker);
@@ -588,7 +624,8 @@
     });
   }
 
-  renderStopsRamalList();
+  renderStopsRamalListForLine('E', '#stopsRamalList');
+  renderStopsRamalListForLine('F', '#stopsFRamalList');
 
   function syncProposedMasterCheckboxes() {
     const eFeatures = D.propuesta.features.filter(f => f.properties.sector === 5);
@@ -1034,11 +1071,11 @@
     const isChecked = e.target.checked;
     e.target.indeterminate = false;
     if (isChecked) {
-      stopsManualOverride = false;
-      syncStopRamalsWithActiveRoutes(true);
+      stopsManualOverrideE = false;
+      syncLineStopsWithActiveRoutes('E', true);
     } else {
-      stopsManualOverride = true;
-      activeStopRamals.clear();
+      stopsManualOverrideE = true;
+      LINEA_E_ROUTES.forEach(r => activeStopRamals.delete(r.key));
     }
     updateMapStops();
     checkAnyActiveLayers();
@@ -1056,20 +1093,65 @@
   });
 
   $('#btnStopsAll')?.addEventListener('click', () => {
-    stopsManualOverride = true;
+    stopsManualOverrideE = true;
     LINEA_E_ROUTES.forEach(r => activeStopRamals.add(r.key));
     updateMapStops();
   });
 
   $('#btnStopsSync')?.addEventListener('click', () => {
-    stopsManualOverride = false;
-    syncStopRamalsWithActiveRoutes(true);
+    stopsManualOverrideE = false;
+    syncLineStopsWithActiveRoutes('E', true);
     updateMapStops();
   });
 
   $('#btnStopsNone')?.addEventListener('click', () => {
-    stopsManualOverride = true;
-    activeStopRamals.clear();
+    stopsManualOverrideE = true;
+    LINEA_E_ROUTES.forEach(r => activeStopRamals.delete(r.key));
+    updateMapStops();
+    checkAnyActiveLayers();
+  });
+
+  // Toggle master y controles para Paradas Reales Línea F (ParadasLineaF.geojson)
+  $('#L-paradas-f')?.addEventListener('change', e => {
+    const isChecked = e.target.checked;
+    e.target.indeterminate = false;
+    if (isChecked) {
+      stopsManualOverrideF = false;
+      syncLineStopsWithActiveRoutes('F', true);
+    } else {
+      stopsManualOverrideF = true;
+      LINEA_F_ROUTES.forEach(r => activeStopRamals.delete(r.key));
+    }
+    updateMapStops();
+    checkAnyActiveLayers();
+  });
+
+  $('#btnToggleStopsFSub')?.addEventListener('click', e => {
+    e.stopPropagation();
+    const panel = $('#stopsFSubpanel');
+    const btn = $('#btnToggleStopsFSub');
+    const txt = $('#txtToggleStopsFSub');
+    if (!panel) return;
+    const nextCollapsed = panel.classList.toggle('collapsed');
+    if (btn) btn.classList.toggle('collapsed', nextCollapsed);
+    if (txt) txt.textContent = nextCollapsed ? 'Ramales' : 'Contraer';
+  });
+
+  $('#btnStopsFAll')?.addEventListener('click', () => {
+    stopsManualOverrideF = true;
+    LINEA_F_ROUTES.forEach(r => activeStopRamals.add(r.key));
+    updateMapStops();
+  });
+
+  $('#btnStopsFSync')?.addEventListener('click', () => {
+    stopsManualOverrideF = false;
+    syncLineStopsWithActiveRoutes('F', true);
+    updateMapStops();
+  });
+
+  $('#btnStopsFNone')?.addEventListener('click', () => {
+    stopsManualOverrideF = true;
+    LINEA_F_ROUTES.forEach(r => activeStopRamals.delete(r.key));
     updateMapStops();
     checkAnyActiveLayers();
   });
@@ -1231,7 +1313,7 @@
     fleetCount: 9,
     speedPeri: 22,      // km/h
     speedCentro: 16,    // km/h
-    dwellTime: 20,      // s
+    dwellTime: 30,      // s (promedio de detención en parada)
     timeSpeed: 15,      // multiplicador de velocidad
     currentTime: 25200, // 07:00:00 (segundos desde las 00:00)
     startTime: 21600,   // 06:00:00
@@ -1239,6 +1321,7 @@
     isPlaying: true,
     rafId: null,
     lastTs: 0,
+    lastFleetRenderTs: 0,
     showStops: true,
     showCentroArea: true,
 
@@ -1255,13 +1338,29 @@
     layerRoute: null,
     layerStops: L.layerGroup(),
     layerBuses: L.layerGroup(),
+    layerFieldSegments: L.layerGroup(),
+    layerActiveSegment: L.layerGroup(),
     layerCentroArea: null,
+
+    // Relevamiento operativo real por segmentos + Visor de video
+    fieldSurvey: null,
+    fieldScenario: 'valle', // 'valle' | 'pico' | 'auto'
+    lastAutoScenario: 'valle',
+    fieldMediaFiles: [],
+    localSegmentMedia: {},
+    showFieldCam: true,
+    followTrackedBus: false,
+    trackedBusId: 1,
+    lastRenderedSegId: null,
+    activeMediaIdx: 0,
 
     // Unidades
     buses: [],
     selectedBusId: null
   };
 
+  Sim.layerGroup.addLayer(Sim.layerFieldSegments);
+  Sim.layerGroup.addLayer(Sim.layerActiveSegment);
   Sim.layerGroup.addLayer(Sim.layerStops);
   Sim.layerGroup.addLayer(Sim.layerBuses);
 
@@ -1298,6 +1397,387 @@
     const lat = a[1] + (b[1] - a[1]) * t;
     const angle = Math.atan2((b[1] - a[1]) * 1.1, (b[0] - a[0])) * 180 / Math.PI;
     return { coord: [lng, lat], angle, segIndex: lo };
+  }
+
+  /* ---- MOTOR DE RELEVAMIENTO REAL POR SEGMENTOS & VISOR DE VIDEO ---- */
+  function getFieldSurvey(routeKey) {
+    return (window.RELEVAMIENTOS && window.RELEVAMIENTOS[routeKey]) || null;
+  }
+
+  function getActiveFieldScenario() {
+    if (Sim.fieldScenario === 'auto') {
+      const sec = Sim.currentTime || 25200;
+      const isPeak = (sec >= 25200 && sec <= 34200) || (sec >= 43200 && sec <= 48600);
+      return isPeak ? 'pico' : 'valle';
+    }
+    return Sim.fieldScenario === 'pico' ? 'pico' : 'valle';
+  }
+
+  function getFieldSegmentDurationMin(seg, scenario = null) {
+    const sc = scenario || getActiveFieldScenario();
+    return sc === 'pico' ? (seg.timePicoMin || seg.timeValleMin) : seg.timeValleMin;
+  }
+
+  function getFieldSurveyMaxKm(survey) {
+    if (!survey || !survey.segments || !survey.segments.length) return 1;
+    return Math.max(...survey.segments.map(s => s.endKm)) || 1;
+  }
+
+  function getFieldSegmentAtDist(distMeters) {
+    const survey = Sim.fieldSurvey;
+    if (!survey || !survey.segments || !survey.segments.length) return null;
+    const totalM = Sim.totalMeters || 1;
+    const maxKm = getFieldSurveyMaxKm(survey);
+    const normD = ((distMeters % totalM) + totalM) % totalM;
+    const km = (normD / totalM) * maxKm;
+
+    let seg = survey.segments.find(s => km >= s.startKm && km < s.endKm);
+    if (!seg) seg = survey.segments[survey.segments.length - 1];
+
+    const segSpanKm = Math.max(0.05, seg.endKm - seg.startKm);
+    const segLenMeters = (segSpanKm / maxKm) * totalM;
+    const scenario = getActiveFieldScenario();
+    const durationMin = getFieldSegmentDurationMin(seg, scenario);
+    const durationSec = Math.max(10, durationMin * 60);
+    const speedMs = segLenMeters / durationSec;
+    const speedKmH = speedMs * 3.6;
+
+    // Velocidad de marcha entre paradas dentro del tramo:
+    // compensa el tiempo real de detención en las paradas del segmento para que
+    // marcha + detenciones cumplan exactamente el tiempo medido del tramo (91m Valle / 100m Pico).
+    const startM = (seg.startKm / maxKm) * totalM;
+    const endM = (seg.endKm / maxKm) * totalM;
+    const stopsInSeg = (Sim.stops || []).filter(st => st.distMeters >= startM && st.distMeters < endM).length;
+    const expectedDwellSec = Math.min(durationSec * 0.62, stopsInSeg * (Sim.dwellTime || 30));
+    const driveSec = Math.max(15, durationSec - expectedDwellSec);
+    const driveSpeedMs = segLenMeters / driveSec;
+    const driveSpeedKmH = driveSpeedMs * 3.6;
+
+    const progressPct = Math.max(0, Math.min(100, ((km - seg.startKm) / segSpanKm) * 100));
+
+    // Calcular acumulado en orden de la tabla para el escenario actual
+    const ordered = survey.segments.slice().sort((a, b) => a.tableOrder - b.tableOrder);
+    let acumMin = 0;
+    for (const s of ordered) {
+      acumMin += getFieldSegmentDurationMin(s, scenario);
+      if (s.id === seg.id) break;
+    }
+
+    return {
+      seg,
+      segLenMeters,
+      durationMin,
+      durationSec,
+      speedMs,
+      speedKmH,
+      driveSpeedMs,
+      driveSpeedKmH,
+      stopsInSeg,
+      progressPct,
+      scenario,
+      acumMin
+    };
+  }
+
+  function getSegmentLatLngs(seg) {
+    const survey = Sim.fieldSurvey;
+    if (!survey || !Sim.coords.length || !Sim.cumDists.length) return [];
+    const totalM = Sim.totalMeters || 1;
+    const maxKm = getFieldSurveyMaxKm(survey);
+    const startM = (seg.startKm / maxKm) * totalM;
+    const endM = (seg.endKm / maxKm) * totalM;
+    const out = [];
+    const pStart = getCoordAtDist(startM).coord;
+    out.push([pStart[1], pStart[0]]);
+    for (let i = 0; i < Sim.cumDists.length; i++) {
+      if (Sim.cumDists[i] > startM && Sim.cumDists[i] < endM) {
+        out.push([Sim.coords[i][1], Sim.coords[i][0]]);
+      }
+    }
+    const pEnd = getCoordAtDist(endM).coord;
+    out.push([pEnd[1], pEnd[0]]);
+    return out;
+  }
+
+  function getMediaForSegment(seg) {
+    if (!seg || !Sim.fieldSurvey) return [];
+    const key = `${Sim.routeKey}:${seg.id}`;
+    const localList = Sim.localSegmentMedia[key] || [];
+    const hints = (seg.mediaHints || [seg.id]).map(h => h.toLowerCase());
+    const serverList = (Sim.fieldMediaFiles || []).filter(file => {
+      const nm = (file.name || '').toLowerCase();
+      return hints.some(h => nm.includes(h));
+    });
+    // Local previews primero para respuesta inmediata si el usuario adjuntó un archivo
+    return [...localList, ...serverList];
+  }
+
+  function renderFieldSegmentsOnMap() {
+    Sim.layerFieldSegments.clearLayers();
+    Sim.layerActiveSegment.clearLayers();
+    const survey = Sim.fieldSurvey;
+    if (!survey || !survey.segments) return;
+
+    const totalM = Sim.totalMeters || 1;
+    const maxKm = getFieldSurveyMaxKm(survey);
+    const sevColors = { crit: '#dc2626', warn: '#d97706', ok: '#16a34a' };
+
+    survey.segments.forEach(seg => {
+      const midM = (((seg.startKm + seg.endKm) / 2) / maxKm) * totalM;
+      const midPt = getCoordAtDist(midM).coord;
+      const col = sevColors[seg.severity] || '#0284c7';
+      const dur = getFieldSegmentDurationMin(seg);
+
+      const dot = L.circleMarker([midPt[1], midPt[0]], {
+        pane: 'highlight',
+        radius: 6,
+        color: '#ffffff',
+        weight: 2,
+        fillColor: col,
+        fillOpacity: 0.95
+      }).bindTooltip(
+        `<b>Tramo ${seg.label} (${seg.zone})</b><br>` +
+        `<small>${seg.streets}</small><br>` +
+        `<small style="color:#fde68a">⏱️ ${dur} min · ${seg.severityLabel}</small>`,
+        { direction: 'top' }
+      );
+
+      dot.on('click', () => {
+        jumpTrackedBusToSegment(seg.id);
+      });
+
+      Sim.layerFieldSegments.addLayer(dot);
+    });
+  }
+
+  function highlightActiveFieldSegment(seg) {
+    Sim.layerActiveSegment.clearLayers();
+    if (!seg || !Sim.fieldSurvey) return;
+    const latlngs = getSegmentLatLngs(seg);
+    if (latlngs.length < 2) return;
+    const sevColors = { crit: '#ef4444', warn: '#f59e0b', ok: '#10b981' };
+    const col = sevColors[seg.severity] || '#38bdf8';
+    const glow = L.polyline(latlngs, {
+      pane: 'highlight',
+      color: col,
+      weight: 12,
+      opacity: 0.35,
+      interactive: false,
+      lineCap: 'round',
+      lineJoin: 'round'
+    });
+    const core = L.polyline(latlngs, {
+      pane: 'highlight',
+      color: '#fde047',
+      weight: 4.5,
+      opacity: 0.95,
+      dashArray: '8 6',
+      interactive: false,
+      lineCap: 'round',
+      lineJoin: 'round'
+    });
+    Sim.layerActiveSegment.addLayer(glow);
+    Sim.layerActiveSegment.addLayer(core);
+  }
+
+  function fetchFieldMedia(routeKey) {
+    Sim.fieldMediaFiles = [];
+    if (!Sim.fieldSurvey) return;
+    fetch(`/api/media/${encodeURIComponent(routeKey)}`, { credentials: 'same-origin' })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (!data || data.routeKey !== Sim.routeKey) return;
+        Sim.fieldMediaFiles = data.files || [];
+        renderFieldSegStrip();
+        updateFieldCamCard(true);
+      })
+      .catch(() => {});
+  }
+
+  function renderFieldSegStrip() {
+    const strip = $('#fcSegStrip');
+    if (!strip || !Sim.fieldSurvey) return;
+    const ordered = Sim.fieldSurvey.segments.slice().sort((a, b) => a.tableOrder - b.tableOrder);
+    strip.innerHTML = ordered.map(seg => {
+      const hasMedia = getMediaForSegment(seg).length > 0;
+      const isOn = Sim.lastRenderedSegId === seg.id;
+      return `<button type="button" class="fc-seg-pill ${isOn ? 'on' : ''} ${hasMedia ? 'has-media' : ''}" data-seg-id="${seg.id}" title="Segmento ${seg.label} · ${seg.streets} (${getFieldSegmentDurationMin(seg)} min)">${seg.label.replace(/\s+/g, '')}</button>`;
+    }).join('');
+  }
+
+  function jumpTrackedBusToSegment(segId) {
+    if (!Sim.fieldSurvey || !Sim.buses.length) return;
+    const seg = Sim.fieldSurvey.segments.find(s => s.id === segId);
+    if (!seg) return;
+    const bus = Sim.buses.find(b => b.id === Sim.trackedBusId) || Sim.buses[0];
+    if (!bus) return;
+    Sim.trackedBusId = bus.id;
+    Sim.selectedBusId = bus.id;
+    const maxKm = getFieldSurveyMaxKm(Sim.fieldSurvey);
+    bus.s = ((seg.startKm + 0.02) / maxKm) * Sim.totalMeters;
+    const pos = getCoordAtDist(bus.s);
+    bus.marker.setLatLng([pos.coord[1], pos.coord[0]]);
+    map.panTo([pos.coord[1], pos.coord[0]], { animate: true });
+    highlightBusInList(bus.id);
+    if (!Sim.showFieldCam) {
+      Sim.showFieldCam = true;
+      updateFieldCamVisibilityUI();
+    }
+    updateFieldCamCard(true);
+  }
+
+  function renderFieldMediaStage(seg) {
+    const videoEl = $('#fcVideo');
+    const imgEl = $('#fcImage');
+    const phEl = $('#fcMediaPlaceholder');
+    const switcherEl = $('#fcMediaSwitcher');
+    if (!videoEl || !imgEl || !phEl) return;
+
+    const mediaList = getMediaForSegment(seg);
+    if (Sim.activeMediaIdx >= mediaList.length) Sim.activeMediaIdx = 0;
+
+    if (mediaList.length > 0) {
+      const item = mediaList[Sim.activeMediaIdx];
+      phEl.style.display = 'none';
+      if (item.kind === 'video') {
+        imgEl.style.display = 'none';
+        videoEl.style.display = 'block';
+        if (videoEl.dataset.src !== item.url) {
+          videoEl.dataset.src = item.url;
+          videoEl.src = item.url;
+          videoEl.load();
+          videoEl.play().catch(() => {});
+        }
+      } else {
+        videoEl.pause();
+        videoEl.style.display = 'none';
+        videoEl.dataset.src = '';
+        imgEl.style.display = 'block';
+        imgEl.src = item.url;
+      }
+
+      if (switcherEl) {
+        switcherEl.style.display = 'flex';
+        switcherEl.innerHTML = mediaList.map((m, idx) =>
+          `<button type="button" class="fc-media-chip ${idx === Sim.activeMediaIdx ? 'on' : ''}" data-midx="${idx}">${m.kind === 'video' ? '🎬' : '📷'} ${idx + 1}</button>`
+        ).join('') + `<button type="button" class="fc-media-chip" data-add-local="1" title="Adjuntar otro archivo local">+ 📎</button>`;
+      }
+    } else {
+      videoEl.pause();
+      videoEl.style.display = 'none';
+      videoEl.dataset.src = '';
+      imgEl.style.display = 'none';
+      phEl.style.display = 'flex';
+      if (switcherEl) switcherEl.style.display = 'none';
+
+      const zEl = $('#fcPhZone');
+      if (zEl) {
+        zEl.textContent = seg.zone;
+        zEl.className = 'fc-zone-pill ' + (seg.zoneType || '');
+      }
+      const sEl = $('#fcPhSev');
+      if (sEl) {
+        sEl.textContent = seg.severityLabel;
+        sEl.className = 'fc-sev-pill ' + (seg.severity || '');
+      }
+      const tEl = $('#fcPhTitle');
+      if (tEl) tEl.textContent = `Segmento ${seg.label}`;
+      const hEl = $('#fcPhHint');
+      if (hEl) hEl.innerHTML = `Guardá <code>web/media/${Sim.routeKey}/seg_${seg.id.replace('-', '_')}.mp4</code> para reproducción automática`;
+    }
+  }
+
+  function updateFieldCamVisibilityUI() {
+    const dock = $('#simFieldDock');
+    const card = $('#simFieldCamCard');
+    const btn = $('#btnToggleFieldCam');
+    const txt = $('#txtToggleFieldCam');
+    const hasSurvey = Boolean(Sim.active && Sim.fieldSurvey);
+
+    if (dock) dock.style.display = hasSurvey ? 'flex' : 'none';
+    if (!hasSurvey) {
+      const videoEl = $('#fcVideo');
+      if (videoEl) videoEl.pause();
+      return;
+    }
+
+    if (card) card.classList.toggle('hidden', !Sim.showFieldCam);
+    if (btn) btn.classList.toggle('on', Sim.showFieldCam);
+    if (txt) txt.textContent = Sim.showFieldCam ? '🎥 Vista en Territorio: activada' : '🎥 Vista en Territorio: oculta';
+
+    if (!Sim.showFieldCam) {
+      const videoEl = $('#fcVideo');
+      if (videoEl) videoEl.pause();
+      Sim.layerActiveSegment.clearLayers();
+    } else {
+      updateFieldCamCard(true);
+    }
+  }
+
+  function updateFieldCamCard(forceMediaRefresh = false) {
+    if (!Sim.active || !Sim.fieldSurvey || !Sim.showFieldCam || !Sim.buses.length) return;
+    let bus = Sim.buses.find(b => b.id === Sim.trackedBusId);
+    if (!bus) {
+      bus = Sim.buses[0];
+      Sim.trackedBusId = bus.id;
+    }
+    const segInfo = getFieldSegmentAtDist(bus.s);
+    if (!segInfo) return;
+    const { seg, durationMin, speedKmH, progressPct, acumMin } = segInfo;
+
+    const unitBadge = $('#fcUnitBadge');
+    if (unitBadge) unitBadge.textContent = `🚍 Coche ${bus.idStr}`;
+    const progressEl = $('#fcSegProgressBar');
+    if (progressEl) progressEl.style.width = `${progressPct.toFixed(1)}%`;
+
+    if (forceMediaRefresh || Sim.lastRenderedSegId !== seg.id) {
+      Sim.lastRenderedSegId = seg.id;
+      Sim.activeMediaIdx = 0;
+
+      const segBadge = $('#fcSegBadge');
+      if (segBadge) segBadge.textContent = `Segmento ${seg.label} · ${seg.zone}`;
+      const segTime = $('#fcSegTime');
+      if (segTime) segTime.textContent = `⏱️ ${durationMin} min (Acum. ${acumMin} min)`;
+      const segSpeed = $('#fcSegSpeed');
+      if (segSpeed) segSpeed.textContent = `${fmt(speedKmH, 1)} km/h`;
+      const segStreets = $('#fcSegStreets');
+      if (segStreets) segStreets.textContent = seg.streets;
+      const segObs = $('#fcSegObs');
+      if (segObs) segObs.textContent = seg.observations;
+
+      highlightActiveFieldSegment(seg);
+      renderFieldMediaStage(seg);
+      renderFieldSegStrip();
+    }
+  }
+
+  function updateFieldSurveyUI() {
+    const box = $('#simFieldSurveyBox');
+    const speedsBox = $('#simSpeedsBox');
+    const badge = $('#simFieldCycleBadge');
+    const note = $('#simFieldNote');
+    const hasSurvey = Boolean(Sim.fieldSurvey);
+
+    if (box) box.style.display = hasSurvey ? '' : 'none';
+    if (speedsBox) speedsBox.classList.toggle('field-locked', hasSurvey);
+
+    if (hasSurvey) {
+      const sc = getActiveFieldScenario();
+      const totMin = Sim.fieldSurvey.segments.reduce((acc, s) => acc + getFieldSegmentDurationMin(s, sc), 0);
+      if (badge) {
+        badge.textContent = `${totMin} min (${sc === 'pico' ? 'Pico' : 'Valle'})`;
+      }
+      if (note) {
+        note.textContent = Sim.fieldScenario === 'auto'
+          ? `Modo automático por reloj (${sc === 'pico' ? 'Pico: ' + totMin + ' min' : 'Valle: ' + totMin + ' min'}). 9 segmentos con tiempos reales.`
+          : `9 segmentos medidos en territorio (circulación + paradas). Vuelta exacta: ${totMin} min.`;
+      }
+      document.querySelectorAll('#simFieldScenarioGroup .sim-scen-btn').forEach(b => {
+        b.classList.toggle('on', b.dataset.scenario === Sim.fieldScenario);
+      });
+    }
+
+    updateFieldCamVisibilityUI();
   }
 
   function setupRouteGeometry(feature) {
@@ -1521,8 +2001,10 @@
 
       marker.on('click', () => {
         Sim.selectedBusId = busIndex;
+        Sim.trackedBusId = busIndex;
         highlightBusInList(busIndex);
         map.panTo(marker.getLatLng(), { animate: true });
+        if (Sim.fieldSurvey) updateFieldCamCard(true);
       });
 
       Sim.layerBuses.addLayer(marker);
@@ -1536,6 +2018,10 @@
         origin: 'Cabecera Barrio',
         state: 'driving',
         dwellTimer: 0,
+        dwellTotal: Sim.dwellTime,
+        lastStoppedIdx: -1,
+        currentStopName: '',
+        currentStopSeq: null,
         speed: inCentro ? Sim.speedCentro : Sim.speedPeri,
         isCentro: inCentro,
         marker
@@ -1572,8 +2058,10 @@
 
       marker.on('click', () => {
         Sim.selectedBusId = busIndex;
+        Sim.trackedBusId = busIndex;
         highlightBusInList(busIndex);
         map.panTo(marker.getLatLng(), { animate: true });
+        if (Sim.fieldSurvey) updateFieldCamCard(true);
       });
 
       Sim.layerBuses.addLayer(marker);
@@ -1587,6 +2075,10 @@
         origin: 'Punto Céntrico',
         state: 'driving',
         dwellTimer: 0,
+        dwellTotal: Sim.dwellTime,
+        lastStoppedIdx: -1,
+        currentStopName: '',
+        currentStopSeq: null,
         speed: inCentro ? Sim.speedCentro : Sim.speedPeri,
         isCentro: inCentro,
         marker
@@ -1605,19 +2097,32 @@
     const numStopsCentro = Sim.stops.filter(s => s.isCentro).length;
     const totalStops = Sim.stops.length;
 
-    // Tiempos de marcha pura
-    const timeDrivePeriMin = (distPeriKm / Sim.speedPeri) * 60;
-    const timeDriveCentroMin = (distCentroKm / Sim.speedCentro) * 60;
+    let timeDrivePeriMin, timeDriveCentroMin, timeCycleMin;
 
-    // Detención en paradas: ~60% de paradas con ascenso/descenso efectivo
-    const activeStopsFactor = 0.65;
-    const timeDwellMin = (totalStops * activeStopsFactor * Sim.dwellTime) / 60;
+    if (Sim.fieldSurvey && Sim.fieldSurvey.segments && Sim.fieldSurvey.segments.length) {
+      const sc = getActiveFieldScenario();
+      timeDriveCentroMin = Sim.fieldSurvey.segments
+        .filter(s => s.zoneType === 'centro')
+        .reduce((acc, s) => acc + getFieldSegmentDurationMin(s, sc), 0);
+      timeDrivePeriMin = Sim.fieldSurvey.segments
+        .filter(s => s.zoneType !== 'centro')
+        .reduce((acc, s) => acc + getFieldSegmentDurationMin(s, sc), 0);
+      timeCycleMin = timeDrivePeriMin + timeDriveCentroMin;
+    } else {
+      // Tiempos de marcha pura
+      timeDrivePeriMin = (distPeriKm / Sim.speedPeri) * 60;
+      timeDriveCentroMin = (distCentroKm / Sim.speedCentro) * 60;
 
-    // Regulación en cabecera (6% de colchón operativo)
-    const timeBufferMin = (timeDrivePeriMin + timeDriveCentroMin + timeDwellMin) * 0.06;
+      // Detención real en paradas (100% de las paradas relevadas con tiempo promedio configurado)
+      const timeDwellMin = (totalStops * Sim.dwellTime) / 60;
 
-    // Ciclo completo (vuelta redonda)
-    const timeCycleMin = timeDrivePeriMin + timeDriveCentroMin + timeDwellMin + timeBufferMin;
+      // Regulación en cabecera (5% de colchón operativo)
+      const timeBufferMin = (timeDrivePeriMin + timeDriveCentroMin + timeDwellMin) * 0.05;
+
+      // Ciclo completo (vuelta redonda)
+      timeCycleMin = timeDrivePeriMin + timeDriveCentroMin + timeDwellMin + timeBufferMin;
+    }
+
     const headwayMin = timeCycleMin / Sim.fleetCount;
     const avgWaitMin = headwayMin / 2;
     const effectiveSpeedKmH = distTotalKm / ((timeCycleMin || 1) / 60);
@@ -1635,12 +2140,21 @@
 
     $('#simBarPeri').style.width = pctPeri + '%';
     $('#simBarCentro').style.width = pctCentro + '%';
-    $('#simPeriStats').textContent = `${fmt(timeDrivePeriMin, 0)} min (${pctPeri}%) · ${numStopsPeri} paradas`;
-    $('#simCentroStats').textContent = `${fmt(timeDriveCentroMin, 0)} min (${pctCentro}%) · ${numStopsCentro} paradas`;
-    if (totalStops > 0) {
-      $('#simTotalStopsBadge').textContent = `${totalStops} paradas reales (${numStopsPeri} barrio / ${numStopsCentro} centro)`;
+    if (Sim.fieldSurvey) {
+      const sc = getActiveFieldScenario();
+      const segsCentro = Sim.fieldSurvey.segments.filter(s => s.zoneType === 'centro').length;
+      const segsPeri = Sim.fieldSurvey.segments.length - segsCentro;
+      $('#simPeriStats').textContent = `${fmt(timeDrivePeriMin, 0)} min (${pctPeri}%) · ${segsPeri} tramos (Perif./Trans.)`;
+      $('#simCentroStats').textContent = `${fmt(timeDriveCentroMin, 0)} min (${pctCentro}%) · ${segsCentro} tramos Centro`;
+      $('#simTotalStopsBadge').textContent = `Relevamiento real (${sc === 'pico' ? 'Pico' : 'Valle'}): ${fmt(timeCycleMin, 0)} min · ${Sim.fieldSurvey.segments.length} segmentos`;
     } else {
-      $('#simTotalStopsBadge').textContent = `0 paradas reales cargadas (traza de ${distTotalKm.toFixed(1)} km)`;
+      $('#simPeriStats').textContent = `${fmt(timeDrivePeriMin, 0)} min (${pctPeri}%) · ${numStopsPeri} paradas`;
+      $('#simCentroStats').textContent = `${fmt(timeDriveCentroMin, 0)} min (${pctCentro}%) · ${numStopsCentro} paradas`;
+      if (totalStops > 0) {
+        $('#simTotalStopsBadge').textContent = `${totalStops} paradas reales (${numStopsPeri} barrio / ${numStopsCentro} centro)`;
+      } else {
+        $('#simTotalStopsBadge').textContent = `0 paradas reales cargadas (traza de ${distTotalKm.toFixed(1)} km)`;
+      }
     }
 
     // Criterio de despacho
@@ -1686,18 +2200,35 @@
     if (!listEl) return;
     const html = Sim.buses.map(b => {
       const isSel = Sim.selectedBusId === b.id;
-      const legBadge = b.state === 'stopped' ? '<span class="sim-unit-badge stop">En parada</span>' :
-        b.leg === 'ida' ? '<span class="sim-unit-badge peri">Ida · A Centro</span>' : '<span class="sim-unit-badge centro">Vuelta · A Barrio</span>';
+      const isStopped = b.state === 'stopped';
+      const remSec = Math.max(0, Math.ceil(b.dwellTimer || 0));
+      const pctRem = b.dwellTotal ? Math.max(0, Math.min(100, (b.dwellTimer / b.dwellTotal) * 100)) : 0;
+      const legBadge = isStopped
+        ? `<span class="sim-unit-badge stop">🚏 Parada · ${remSec}s</span>`
+        : (b.leg === 'ida'
+          ? '<span class="sim-unit-badge peri">Ida · A Centro</span>'
+          : '<span class="sim-unit-badge centro">Vuelta · A Barrio</span>');
       const kmProg = (b.s / 1000).toFixed(1);
+      const stopLine = isStopped
+        ? `<div class="sim-unit-stop-line" title="${b.currentStopName || ''}">📍 ${b.currentStopName || 'En parada'}${b.currentStopSeq ? ` (Sec. #${b.currentStopSeq})` : ''}</div>
+           <div class="sim-dwell-bar"><div class="sim-dwell-bar-fill" style="width:${pctRem.toFixed(0)}%"></div></div>`
+        : '';
+      const segInfoTxt = (!isStopped && Sim.fieldSurvey && b.currentSeg) ? `Tramo ${b.currentSeg.label.replace(/\s+/g, '')} · ` : '';
       return `
-        <div class="sim-unit-card ${isSel ? 'active' : ''}" data-bus="${b.id}">
-          <div class="sim-unit-id">
-            <span>🚍 Coche ${b.idStr}</span>
-            ${legBadge}
+        <div class="sim-unit-card ${isSel ? 'active' : ''} ${isStopped ? 'stopped' : ''}" data-bus="${b.id}">
+          <div class="sim-unit-top">
+            <div class="sim-unit-id">
+              <span>🚍 Coche ${b.idStr}</span>
+              ${legBadge}
+            </div>
+            <div class="sim-unit-speed">
+              <span>${isStopped ? '0 km/h' : Math.round(b.speed) + ' km/h'}</span>
+            </div>
           </div>
           <div class="sim-unit-speed">
-            <span>km ${kmProg} · ${b.origin} · ${b.state === 'stopped' ? '0 km/h' : Math.round(b.speed) + ' km/h'}</span>
+            <span>km ${kmProg} · ${segInfoTxt}${b.origin}</span>
           </div>
+          ${stopLine}
         </div>
       `;
     }).join('');
@@ -1715,10 +2246,12 @@
     if (!card) return;
     const id = parseInt(card.dataset.bus, 10);
     Sim.selectedBusId = id;
+    Sim.trackedBusId = id;
     highlightBusInList(id);
     const bus = Sim.buses.find(b => b.id === id);
     if (bus) {
       map.panTo(bus.marker.getLatLng(), { animate: true });
+      if (Sim.fieldSurvey) updateFieldCamCard(true);
     }
   });
 
@@ -1737,54 +2270,92 @@
 
     const dCentro = Sim.dCentro || (Sim.totalMeters * 0.55);
 
+    if (Sim.fieldSurvey && Sim.fieldScenario === 'auto') {
+      const curSc = getActiveFieldScenario();
+      if (curSc !== Sim.lastAutoScenario) {
+        Sim.lastAutoScenario = curSc;
+        updateFieldSurveyUI();
+        updateKPIs();
+        renderFieldSegmentsOnMap();
+        updateFieldCamCard(true);
+      }
+    }
+
     // Actualizar movimiento de cada colectivo
     Sim.buses.forEach(bus => {
       if (bus.state === 'stopped') {
         bus.dwellTimer -= dt;
+        bus.speed = 0;
         if (bus.dwellTimer <= 0) {
           bus.state = 'driving';
           bus.dwellTimer = 0;
+          // Avanzar ligeramente para no re-disparar la misma parada en el siguiente frame
+          bus.s = (bus.s + 1.2) % Sim.totalMeters;
         }
       } else {
-        // Regulación anti-bunching: verificar separación con la unidad que precede
-        let tooClose = false;
-        for (const other of Sim.buses) {
-          if (other.id === bus.id) continue;
-          const gap = (other.s - bus.s + Sim.totalMeters) % Sim.totalMeters;
-          if (gap > 0 && gap < 90) {
-            tooClose = true;
-            break;
+        const prevS = bus.s;
+        let speedMs;
+
+        if (Sim.fieldSurvey) {
+          // Modo Relevamiento Real por Segmentos:
+          // Usa la velocidad de marcha calibrada del tramo para que circulación + detenciones
+          // de 30s en paradas cumplan exactamente 91 min (Valle) o 100 min (Pico).
+          const segInfo = getFieldSegmentAtDist(bus.s);
+          bus.isCentro = segInfo.seg.zoneType === 'centro';
+          bus.speed = segInfo.driveSpeedKmH;
+          bus.currentSeg = segInfo.seg;
+          bus.segProgress = segInfo.progressPct;
+          speedMs = segInfo.driveSpeedMs;
+        } else {
+          // Regulación anti-bunching: verificar separación con la unidad que precede
+          let tooClose = false;
+          for (const other of Sim.buses) {
+            if (other.id === bus.id) continue;
+            const gap = (other.s - bus.s + Sim.totalMeters) % Sim.totalMeters;
+            if (gap > 0 && gap < 90) {
+              tooClose = true;
+              break;
+            }
           }
+
+          const pt = getCoordAtDist(bus.s);
+          bus.isCentro = isPointInCentro(pt.coord[0], pt.coord[1]);
+          const baseSpeed = bus.isCentro ? Sim.speedCentro : Sim.speedPeri;
+          bus.speed = tooClose ? Math.max(4, baseSpeed * 0.35) : baseSpeed;
+          speedMs = bus.speed * (1000 / 3600);
         }
 
-        const pt = getCoordAtDist(bus.s);
-        bus.isCentro = isPointInCentro(pt.coord[0], pt.coord[1]);
-        const baseSpeed = bus.isCentro ? Sim.speedCentro : Sim.speedPeri;
-        bus.speed = tooClose ? Math.max(4, baseSpeed * 0.35) : baseSpeed;
-
-        const speedMs = bus.speed * (1000 / 3600);
         const ds = speedMs * dt;
-        const prevS = bus.s;
-        const nextS = (bus.s + ds) % Sim.totalMeters;
+        const nextS = (prevS + ds) % Sim.totalMeters;
 
         // Sentido de recorrido dinámico: Ida (0 -> dCentro) o Vuelta (dCentro -> total)
         bus.leg = (nextS < dCentro) ? 'ida' : 'vuelta';
 
-        // Comprobar si cruza una parada
-        const crossedStop = Sim.stops.find(s => {
-          if (nextS >= prevS) {
-            return s.distMeters >= prevS && s.distMeters < nextS;
-          } else {
-            return s.distMeters >= prevS || s.distMeters < nextS;
+        // Comprobar si cruza una parada real (ordenado por distancia a lo largo de la traza)
+        let crossedStop = null;
+        if (Sim.stops && Sim.stops.length > 0) {
+          for (let i = 0; i < Sim.stops.length; i++) {
+            const st = Sim.stops[i];
+            if (st.index === bus.lastStoppedIdx) continue;
+            const hit = nextS >= prevS
+              ? (st.distMeters > prevS && st.distMeters <= nextS)
+              : (st.distMeters > prevS || st.distMeters <= nextS);
+            if (hit) {
+              crossedStop = st;
+              break;
+            }
           }
-        });
+        }
 
-        // Detención probabilística en paradas con pasajeros
-        if (crossedStop && Math.random() < 0.65) {
+        if (crossedStop) {
           bus.state = 'stopped';
+          bus.dwellTotal = Sim.dwellTime;
           bus.dwellTimer = Sim.dwellTime;
+          bus.lastStoppedIdx = crossedStop.index;
           bus.s = crossedStop.distMeters;
+          bus.speed = 0;
           bus.currentStopName = crossedStop.direccion || crossedStop.name;
+          bus.currentStopSeq = crossedStop.secuencia || null;
         } else {
           bus.s = nextS;
         }
@@ -1804,9 +2375,16 @@
         }
         if (tag) {
           if (bus.state === 'stopped') {
-            const stopLabel = bus.currentStopName ? `🚏 ${bus.currentStopName}` : '🚏 En parada';
-            tag.textContent = `${stopLabel} (${Math.ceil(bus.dwellTimer)}s)`;
+            const remSec = Math.max(1, Math.ceil(bus.dwellTimer));
+            const shortStop = bus.currentStopName
+              ? (bus.currentStopName.length > 22 ? bus.currentStopName.slice(0, 21) + '…' : bus.currentStopName)
+              : 'En parada';
+            tag.textContent = `🚏 ${remSec}s · ${shortStop}`;
             tag.style.background = '#dc2626';
+          } else if (Sim.fieldSurvey && bus.currentSeg) {
+            const zCol = bus.currentSeg.zoneType === 'centro' ? '#dc2626' : (bus.currentSeg.zoneType === 'transicion' ? '#d97706' : '#0284c7');
+            tag.textContent = `Tramo ${bus.currentSeg.label.replace(/\s+/g, '')} · ${Math.round(bus.speed)} km/h`;
+            tag.style.background = zCol;
           } else {
             const dirLabel = bus.leg === 'ida' ? 'Ida ➔ Centro' : 'Vuelta ➔ Barrio';
             tag.textContent = `${dirLabel} · ${Math.round(bus.speed)}km/h`;
@@ -1816,7 +2394,17 @@
       }
     });
 
-    if (Math.random() < 0.25) {
+    if (Sim.fieldSurvey && Sim.showFieldCam) {
+      updateFieldCamCard(false);
+      if (Sim.followTrackedBus) {
+        const tracked = Sim.buses.find(b => b.id === Sim.trackedBusId);
+        if (tracked) map.panTo(tracked.marker.getLatLng(), { animate: false });
+      }
+    }
+
+    const nowMs = performance.now();
+    if (nowMs - (Sim.lastFleetRenderTs || 0) >= 140) {
+      Sim.lastFleetRenderTs = nowMs;
       renderFleetList();
     }
   }
@@ -1875,17 +2463,36 @@
       $('#simFleetVal').textContent = `${optimalFleet} unidades`;
     }
 
+    // Cargar relevamiento en territorio si existe para este recorrido
+    Sim.fieldSurvey = getFieldSurvey(routeKey);
+    Sim.lastRenderedSegId = null;
+    Sim.trackedBusId = 1;
+    Sim.activeMediaIdx = 0;
+
     // Actualizar indicador de paradas reales del recorrido seleccionado
     updateRealStopsInfoUI();
 
     // Configurar geometría y mapa
     setupRouteGeometry(feat);
     generateStops();
+    renderFieldSegmentsOnMap();
     setupBuses();
+    updateFieldSurveyUI();
     updateKPIs();
 
+    if (Sim.fieldSurvey) {
+      renderFieldSegStrip();
+      updateFieldCamCard(true);
+      fetchFieldMedia(routeKey);
+    }
+
     if (fitMap && Sim.layerRoute) {
-      map.fitBounds(Sim.layerRoute.getBounds(), { padding: [50, 50], maxZoom: 15 });
+      const rightPad = $('#simDrawer')?.classList.contains('open') ? 375 : 50;
+      map.fitBounds(Sim.layerRoute.getBounds(), {
+        paddingTopLeft: [45, 85],
+        paddingBottomRight: [rightPad, 35],
+        maxZoom: 15
+      });
     }
 
     const selectEl = $('#simRouteSelect');
@@ -1900,12 +2507,13 @@
     const realBox = $('#simRealStopsBox');
     const countTxt = $('#simRealStopsCountTxt');
     const descTxt = $('#simRealStopsDescTxt');
-    const meta = LINEA_E_ROUTES.find(r => r.key === Sim.routeKey);
+    const meta = ALL_REAL_STOP_ROUTES.find(r => r.key === Sim.routeKey);
 
     if (realFeats.length > 0) {
       const refugioCount = realFeats.filter(f => ((f.properties && f.properties.Tipo) || '').toLowerCase().includes('refugio')).length;
       const simpleCount = realFeats.length - refugioCount;
       const maxSeq = Math.max(...realFeats.map(f => Number(f.properties.Secuencia) || 0));
+      const srcName = meta ? meta.sourceFile : 'GeoJSON';
 
       if (realBox) realBox.classList.remove('no-stops');
       if (badge) {
@@ -1913,7 +2521,7 @@
         badge.className = 'sim-badge-source reales';
       }
       if (countTxt) countTxt.textContent = `${realFeats.length} paradas reales · ${meta ? meta.label : Sim.routeKey}`;
-      if (descTxt) descTxt.textContent = `${refugioCount} c/Refugio · ${simpleCount} Simples · Secuencia 1 a ${maxSeq} (paradasLineaE.geojson)`;
+      if (descTxt) descTxt.textContent = `${refugioCount} c/Refugio · ${simpleCount} Simples · Sec. 1 a ${maxSeq} (${srcName})`;
     } else {
       if (realBox) realBox.classList.add('no-stops');
       if (badge) {
@@ -1921,7 +2529,7 @@
         badge.className = 'sim-badge-source no-stops';
       }
       if (countTxt) countTxt.textContent = 'Capa de paradas, pendiente';
-      if (descTxt) descTxt.textContent = 'Recorrido de Línea F (Sector 6) sin archivo GeoJSON de paradas reales vinculado.';
+      if (descTxt) descTxt.textContent = 'Recorrido sin archivo GeoJSON de paradas reales vinculado.';
     }
   }
 
@@ -1960,10 +2568,13 @@
       // Limpiar capas temporales de simulación
       Sim.layerStops.clearLayers();
       Sim.layerBuses.clearLayers();
+      Sim.layerFieldSegments.clearLayers();
+      Sim.layerActiveSegment.clearLayers();
       if (Sim.layerRoute) Sim.layerGroup.removeLayer(Sim.layerRoute);
       if (Sim.layerCentroArea && map.hasLayer(Sim.layerCentroArea)) {
         map.removeLayer(Sim.layerCentroArea);
       }
+      updateFieldCamVisibilityUI();
 
       // Restaurar paradas reales del visor cartográfico según control de capas
       updateMapStops();
@@ -1977,8 +2588,10 @@
       const options = D.propuesta.features.map(f => {
         const key = getPropKey(f);
         const cnt = getRealStopsForRoute(key).length;
-        const tagReal = cnt > 0 ? ` · ${cnt} paradas reales` : ' · sin paradas reales aún';
-        return `<option value="${key}">Línea ${f.properties.Linea} · ${f.properties.Recorrido} (${fmt(f.properties.Longitud, 1)} km${tagReal})</option>`;
+        const survey = getFieldSurvey(key);
+        const tagSurvey = survey ? ` ★ Relevamiento ${survey.totalMinValle}/${survey.totalMinPico}m + Video` : '';
+        const tagReal = cnt > 0 ? ` · ${cnt} paradas` : (survey ? '' : ' · sin paradas aún');
+        return `<option value="${key}">Línea ${f.properties.Linea} · ${f.properties.Recorrido} (${fmt(f.properties.Longitud, 1)} km${tagReal}${tagSurvey})</option>`;
       });
       routeSelect.innerHTML = options.join('');
       routeSelect.addEventListener('change', e => {
@@ -2040,6 +2653,98 @@
       updateKPIs();
     });
 
+    // Selector de escenario del Relevamiento Real (Valle 91 min / Pico 100 min / Auto Reloj)
+    $('#simFieldScenarioGroup')?.addEventListener('click', e => {
+      const btn = e.target.closest('.sim-scen-btn');
+      if (!btn) return;
+      Sim.fieldScenario = btn.dataset.scenario || 'valle';
+      Sim.lastAutoScenario = getActiveFieldScenario();
+      updateFieldSurveyUI();
+      updateKPIs();
+      renderFieldSegmentsOnMap();
+      updateFieldCamCard(true);
+    });
+
+    // Botón en el lienzo para mostrar/ocultar Vista en Territorio (Video / Tramo)
+    $('#btnToggleFieldCam')?.addEventListener('click', () => {
+      Sim.showFieldCam = !Sim.showFieldCam;
+      updateFieldCamVisibilityUI();
+    });
+
+    $('#fcBtnClose')?.addEventListener('click', () => {
+      Sim.showFieldCam = false;
+      updateFieldCamVisibilityUI();
+    });
+
+    $('#fcBtnFollow')?.addEventListener('click', () => {
+      Sim.followTrackedBus = !Sim.followTrackedBus;
+      $('#fcBtnFollow')?.classList.toggle('on', Sim.followTrackedBus);
+    });
+
+    $('#fcPrevBus')?.addEventListener('click', () => {
+      if (!Sim.buses.length) return;
+      const idx = Sim.buses.findIndex(b => b.id === Sim.trackedBusId);
+      const prev = Sim.buses[(idx - 1 + Sim.buses.length) % Sim.buses.length];
+      Sim.trackedBusId = prev.id;
+      Sim.selectedBusId = prev.id;
+      highlightBusInList(prev.id);
+      updateFieldCamCard(true);
+    });
+
+    $('#fcNextBus')?.addEventListener('click', () => {
+      if (!Sim.buses.length) return;
+      const idx = Sim.buses.findIndex(b => b.id === Sim.trackedBusId);
+      const next = Sim.buses[(idx + 1) % Sim.buses.length];
+      Sim.trackedBusId = next.id;
+      Sim.selectedBusId = next.id;
+      highlightBusInList(next.id);
+      updateFieldCamCard(true);
+    });
+
+    $('#fcSegStrip')?.addEventListener('click', e => {
+      const pill = e.target.closest('.fc-seg-pill');
+      if (!pill) return;
+      jumpTrackedBusToSegment(pill.dataset.segId);
+    });
+
+    $('#fcBtnAttachLocal')?.addEventListener('click', () => {
+      $('#fcLocalFileInput')?.click();
+    });
+
+    $('#fcMediaSwitcher')?.addEventListener('click', e => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.addLocal) {
+        $('#fcLocalFileInput')?.click();
+        return;
+      }
+      const idx = parseInt(btn.dataset.midx, 10);
+      if (!isNaN(idx)) {
+        Sim.activeMediaIdx = idx;
+        if (Sim.fieldSurvey && Sim.lastRenderedSegId) {
+          const seg = Sim.fieldSurvey.segments.find(s => s.id === Sim.lastRenderedSegId);
+          if (seg) renderFieldMediaStage(seg);
+        }
+      }
+    });
+
+    $('#fcLocalFileInput')?.addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file || !Sim.fieldSurvey || !Sim.lastRenderedSegId) return;
+      const url = URL.createObjectURL(file);
+      const kind = file.type.startsWith('video/') ? 'video' : 'image';
+      const key = `${Sim.routeKey}:${Sim.lastRenderedSegId}`;
+      if (!Sim.localSegmentMedia[key]) Sim.localSegmentMedia[key] = [];
+      Sim.localSegmentMedia[key].unshift({ kind, url, name: file.name });
+      Sim.activeMediaIdx = 0;
+      const seg = Sim.fieldSurvey.segments.find(s => s.id === Sim.lastRenderedSegId);
+      if (seg) {
+        renderFieldMediaStage(seg);
+        renderFieldSegStrip();
+      }
+      e.target.value = '';
+    });
+
     // Toggles de visualización
     $('#simCheckStops')?.addEventListener('change', e => {
       Sim.showStops = e.target.checked;
@@ -2060,17 +2765,44 @@
       }
     });
 
-    // Toggle drawer directiva
-    $('#simBtnToggleDrawer')?.addEventListener('click', () => {
+    // Toggle panel derecho vertical de parámetros operativos
+    const setSimDrawerOpen = (isOpen) => {
       const drawer = $('#simDrawer');
+      const cockpit = $('#simCockpit');
       const btn = $('#simBtnToggleDrawer');
       const btnTxt = $('#simDrawerBtnTxt');
-      if (drawer) {
-        const isOpen = drawer.classList.toggle('open');
-        if (btn) btn.classList.toggle('on', isOpen);
-        if (btnTxt) btnTxt.textContent = isOpen ? 'Ocultar Panel' : 'Panel Directiva';
-      }
+      if (!drawer) return;
+      drawer.classList.toggle('open', isOpen);
+      if (cockpit) cockpit.classList.toggle('drawer-open', isOpen);
+      if (btn) btn.classList.toggle('on', isOpen);
+      if (btnTxt) btnTxt.textContent = isOpen ? 'Parámetros' : 'Ver Parámetros';
+    };
+
+    const setSimTelemetryOpen = (isOpen) => {
+      const panel = $('#simTelemetryPanel');
+      const cockpit = $('#simCockpit');
+      const btn = $('#simBtnToggleTelemetry');
+      const btnTxt = $('#simTelemetryBtnTxt');
+      if (!panel) return;
+      panel.classList.toggle('open', isOpen);
+      if (cockpit) cockpit.classList.toggle('telemetry-open', isOpen);
+      if (btn) btn.classList.toggle('on', isOpen);
+      if (btnTxt) btnTxt.textContent = isOpen ? 'Telemetría' : 'Ver Telemetría';
+    };
+
+    $('#simBtnToggleDrawer')?.addEventListener('click', () => {
+      const isOpen = !$('#simDrawer')?.classList.contains('open');
+      setSimDrawerOpen(isOpen);
     });
+    $('#simBtnCollapseRight')?.addEventListener('click', () => setSimDrawerOpen(false));
+    $('#simEdgeTabRight')?.addEventListener('click', () => setSimDrawerOpen(true));
+
+    $('#simBtnToggleTelemetry')?.addEventListener('click', () => {
+      const isOpen = !$('#simTelemetryPanel')?.classList.contains('open');
+      setSimTelemetryOpen(isOpen);
+    });
+    $('#simBtnCollapseLeft')?.addEventListener('click', () => setSimTelemetryOpen(false));
+    $('#simEdgeTabLeft')?.addEventListener('click', () => setSimTelemetryOpen(true));
 
     // Botón cerrar simulación
     $('#simBtnClose')?.addEventListener('click', () => {
@@ -2109,10 +2841,32 @@
       const numRefugio = Sim.stops.filter(s => (s.tipo || '').toLowerCase().includes('refugio')).length;
       const numSimple = Sim.stops.length - numRefugio;
 
-      const timeDrivePeriMin = (distPeriKm / Sim.speedPeri) * 60;
-      const timeDriveCentroMin = (distCentroKm / Sim.speedCentro) * 60;
-      const timeDwellMin = (Sim.stops.length * 0.65 * Sim.dwellTime) / 60;
-      const timeCycleMin = (timeDrivePeriMin + timeDriveCentroMin + timeDwellMin) * 1.06;
+      let timeDrivePeriMin, timeDriveCentroMin, timeCycleMin, extraFieldBlock = '';
+      if (Sim.fieldSurvey && Sim.fieldSurvey.segments) {
+        const sc = getActiveFieldScenario();
+        timeDriveCentroMin = Sim.fieldSurvey.segments
+          .filter(s => s.zoneType === 'centro')
+          .reduce((acc, s) => acc + getFieldSegmentDurationMin(s, sc), 0);
+        timeDrivePeriMin = Sim.fieldSurvey.segments
+          .filter(s => s.zoneType !== 'centro')
+          .reduce((acc, s) => acc + getFieldSegmentDurationMin(s, sc), 0);
+        timeCycleMin = timeDrivePeriMin + timeDriveCentroMin;
+
+        const ordered = Sim.fieldSurvey.segments.slice().sort((a, b) => a.tableOrder - b.tableOrder);
+        let accT = 0;
+        const lines = ordered.map(s => {
+          const t = getFieldSegmentDurationMin(s, sc);
+          accT += t;
+          return `  - Tramo ${s.label} (${s.zone}): ${t} min (Acum. ${accT} min) · ${s.streets}`;
+        }).join('\n');
+        extraFieldBlock = `\nRELEVAMIENTO REAL POR SEGMENTOS (${sc === 'pico' ? 'HORARIO PICO' : 'HORARIO VALLE'}):\n${lines}\n`;
+      } else {
+        timeDrivePeriMin = (distPeriKm / Sim.speedPeri) * 60;
+        timeDriveCentroMin = (distCentroKm / Sim.speedCentro) * 60;
+        const timeDwellMin = (Sim.stops.length * Sim.dwellTime) / 60;
+        timeCycleMin = (timeDrivePeriMin + timeDriveCentroMin + timeDwellMin) * 1.05;
+      }
+
       const headwayMin = timeCycleMin / Sim.fleetCount;
       const avgWaitMin = headwayMin / 2;
       const effectiveSpeedKmH = distTotalKm / (timeCycleMin / 60);
@@ -2133,17 +2887,17 @@ PARÁMETROS OPERATIVOS INGRESADOS:
   - Total de Paradas del Circuito: ${Sim.stops.length} paradas (${numRefugio} c/Refugio · ${numSimple} Simples)
   - En Periferia / Barrios: ${numStopsPeri} paradas
   - En Macrocentro (Congestión): ${numStopsCentro} paradas
-• Velocidades Comerciales Ingresadas:
-  - En Periferia / Barrios: ${Sim.speedPeri.toFixed(1)} km/h
-  - En Macrocentro: ${Sim.speedCentro.toFixed(1)} km/h
-  - Tiempo de Detención por Parada (Dwell time): ${Sim.dwellTime} segundos
-
+• Velocidades Comerciales:
+  - En Periferia / Barrios: ${Sim.fieldSurvey ? 'Calibrada por relevamiento real' : Sim.speedPeri.toFixed(1) + ' km/h'}
+  - En Macrocentro: ${Sim.fieldSurvey ? 'Calibrada por relevamiento real' : Sim.speedCentro.toFixed(1) + ' km/h'}
+  - Tiempo de Detención por Parada (Dwell time): ${Sim.fieldSurvey ? 'Incluido en tiempo real relevado' : Sim.dwellTime + ' segundos'}
+${extraFieldBlock}
 RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
 • Frecuencia Promedio de Paso (Headway): ${headwayMin.toFixed(1)} minutos
 • Tiempo Medio de Espera del Usuario en Parada: ${avgWaitMin.toFixed(1)} minutos
 • Tiempo de Ciclo Completo (Vuelta Total): ${timeCycleMin.toFixed(0)} minutos (${(timeCycleMin / 60).toFixed(1)} h)
-  - Tiempo en tramo barrial: ${timeDrivePeriMin.toFixed(0)} min (${pctPeri}%)
-  - Tiempo en tramo céntrico: ${timeDriveCentroMin.toFixed(0)} min (${pctCentro}%)
+  - Tiempo en tramo barrial/transición: ${timeDrivePeriMin.toFixed(0)} min
+  - Tiempo en tramo céntrico: ${timeDriveCentroMin.toFixed(0)} min
 • Velocidad Comercial Global Resultante: ${effectiveSpeedKmH.toFixed(1)} km/h
 ===============================================================`;
 
