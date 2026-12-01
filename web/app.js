@@ -330,23 +330,41 @@
   const getPropKey = f => `${f.properties.Linea}-${f.properties.fid}`;
   const getPropColor = f => (f.properties.sector === 5 ? E_COL : F_COL)[(f.properties.fid - 1) % (f.properties.sector === 5 ? E_COL.length : F_COL.length)];
 
-  // ---------- PARADAS OPTIMIZADAS DE LA PROPUESTA (SECTOR 5) ----------
-  function isRouteWithRealStops(routeKey) {
-    return routeKey === 'E-1' || routeKey === 'E-2';
+  // ---------- PARADAS REALES DE LA PROPUESTA (SECTOR 5 · LÍNEA E · paradasLineaE.geojson) ----------
+  const LINEA_E_ROUTES = [
+    { key: 'E-1', ramal: 'Manantial Sur', label: 'Manantial Sur', color: E_COL[0] },
+    { key: 'E-2', ramal: 'San Alberto', label: 'San Alberto', color: E_COL[1] },
+    { key: 'E-3', ramal: 'B Teran', label: 'B° Terán', color: E_COL[2] },
+    { key: 'E-4', ramal: 'B 11 de Marzo', label: 'B 11 de Marzo', color: E_COL[3] }
+  ];
+
+  function normalizeRamalName(s) {
+    return (s || '').toLowerCase().replace(/°/g, '').replace(/\s+/g, ' ').trim();
   }
 
   function getRealStopsForRoute(routeKey) {
     if (!D.paradas_propuesta || !D.paradas_propuesta.features) return [];
-    const ramalFilter = routeKey === 'E-1' ? 'Manantial Sur' : routeKey === 'E-2' ? 'San Alberto' : null;
-    if (!ramalFilter) return [];
-    return D.paradas_propuesta.features.filter(f => {
-      const r = f.properties && f.properties.Ramal;
-      return r && r.toLowerCase().includes(ramalFilter.toLowerCase());
-    });
+    const meta = LINEA_E_ROUTES.find(r => r.key === routeKey);
+    if (!meta) return [];
+    const targetNorm = normalizeRamalName(meta.ramal);
+    return D.paradas_propuesta.features
+      .filter(f => {
+        const p = f.properties || {};
+        if (p.route_key) return p.route_key === routeKey;
+        return normalizeRamalName(p.Ramal) === targetNorm;
+      })
+      .slice()
+      .sort((a, b) => (Number(a.properties.Secuencia) || 0) - (Number(b.properties.Secuencia) || 0));
+  }
+
+  function isRouteWithRealStops(routeKey) {
+    return getRealStopsForRoute(routeKey).length > 0;
   }
 
   const lMapStopsGroup = L.layerGroup().addTo(map);
-  let showMapStops = true;
+  const activeStopRamals = new Set(LINEA_E_ROUTES.map(r => r.key)); // Por defecto: los 4 ramales de Línea E activos
+  let stopsManualOverride = false;
+  let isSimActive = false;
 
   const ParadasControl = L.Control.extend({
     options: { position: 'topleft' },
@@ -354,94 +372,222 @@
       const b = L.DomUtil.create('button', 'paradas-toggle on');
       b.type = 'button';
       b.id = 'paradasToggle';
-      b.innerHTML = '<span class="pdot"></span><span class="ptxt">🚏 Paradas propuesta</span>';
-      b.title = 'Mostrar u ocultar los puntos de paradas optimizadas de los recorridos activos';
+      b.innerHTML = '<span class="pdot"></span><span class="ptxt">🚏 Paradas Línea E</span>';
+      b.title = 'Mostrar u ocultar las paradas reales de Línea E (Sector 5)';
       L.DomEvent.disableClickPropagation(b);
       b.addEventListener('click', () => {
-        showMapStops = !showMapStops;
-        b.classList.toggle('on', showMapStops);
+        if (activeStopRamals.size > 0) {
+          stopsManualOverride = true;
+          activeStopRamals.clear();
+        } else {
+          stopsManualOverride = false;
+          syncStopRamalsWithActiveRoutes(true);
+        }
         updateMapStops();
       });
       return b;
     }
   });
   const paradasBtn = new ParadasControl().addTo(map).getContainer();
-  paradasBtn.style.display = 'none';
+
+  function syncStopRamalsWithActiveRoutes(forceEnable = false) {
+    if (stopsManualOverride && !forceEnable) return;
+    const activeEKeys = LINEA_E_ROUTES
+      .map(r => r.key)
+      .filter(k => activeProposedLayers.has(k));
+
+    activeStopRamals.clear();
+    if (activeEKeys.length > 0) {
+      activeEKeys.forEach(k => activeStopRamals.add(k));
+    } else {
+      LINEA_E_ROUTES.forEach(r => activeStopRamals.add(r.key));
+    }
+  }
+
+  function renderStopsRamalList() {
+    const container = $('#stopsRamalList');
+    if (!container) return;
+    container.innerHTML = LINEA_E_ROUTES.map(r => {
+      const count = getRealStopsForRoute(r.key).length;
+      const isChecked = activeStopRamals.has(r.key);
+      return `
+        <div class="sec-item-row ${isChecked ? 'active' : ''}" data-stop-key="${r.key}">
+          <input type="checkbox" class="sec-item-cb" id="stop-cb-${r.key}" ${isChecked ? 'checked' : ''}>
+          <i class="sec-item-sw" style="background:${r.color};border-radius:50%"></i>
+          <div class="sec-item-info">
+            <span class="sec-item-title">${r.label}</span>
+          </div>
+          <span class="sec-item-km">${count} par.</span>
+        </div>
+      `;
+    }).join('');
+
+    container.addEventListener('click', e => {
+      const row = e.target.closest('.sec-item-row');
+      if (!row) return;
+      const key = row.dataset.stopKey;
+      stopsManualOverride = true;
+      if (activeStopRamals.has(key)) {
+        activeStopRamals.delete(key);
+      } else {
+        activeStopRamals.add(key);
+      }
+      updateMapStops();
+      checkAnyActiveLayers();
+    });
+  }
+
+  function syncStopsLayerUI(totalRendered) {
+    const cbMaster = $('#L-paradas-e');
+    const countRamals = activeStopRamals.size;
+    if (cbMaster) {
+      if (countRamals === LINEA_E_ROUTES.length) {
+        cbMaster.checked = true;
+        cbMaster.indeterminate = false;
+      } else if (countRamals > 0) {
+        cbMaster.checked = false;
+        cbMaster.indeterminate = true;
+      } else {
+        cbMaster.checked = false;
+        cbMaster.indeterminate = false;
+      }
+    }
+
+    const subtxt = $('#paradasESubtxt');
+    if (subtxt) {
+      const totalAll = (D.paradas_propuesta && D.paradas_propuesta.features) ? D.paradas_propuesta.features.length : 0;
+      if (countRamals === 0) {
+        subtxt.textContent = `${totalAll} paradas reales disponibles (desactivadas)`;
+      } else if (countRamals === LINEA_E_ROUTES.length) {
+        subtxt.textContent = `${totalRendered} paradas · 4 ramales (Sector 5)`;
+      } else {
+        const names = LINEA_E_ROUTES.filter(r => activeStopRamals.has(r.key)).map(r => r.label).join(', ');
+        subtxt.textContent = `${totalRendered} paradas · ${names}`;
+      }
+    }
+
+    LINEA_E_ROUTES.forEach(r => {
+      const isActive = activeStopRamals.has(r.key);
+      const row = $(`#stopsRamalList .sec-item-row[data-stop-key="${r.key}"]`);
+      const cb = $(`#stop-cb-${r.key}`);
+      if (row) row.classList.toggle('active', isActive);
+      if (cb) cb.checked = isActive;
+    });
+
+    if (paradasBtn) {
+      paradasBtn.style.display = isSimActive ? 'none' : '';
+      paradasBtn.classList.toggle('on', countRamals > 0);
+      const txtSpan = paradasBtn.querySelector('.ptxt');
+      if (txtSpan) {
+        txtSpan.textContent = countRamals > 0
+          ? `🚏 Paradas Línea E (${totalRendered}): activadas`
+          : '🚏 Paradas Línea E: desactivadas';
+      }
+    }
+  }
 
   function updateMapStops() {
     lMapStopsGroup.clearLayers();
-    const hasE1 = activeProposedLayers.has('E-1');
-    const hasE2 = activeProposedLayers.has('E-2');
-    const isAvail = hasE1 || hasE2;
 
-    if (!isAvail) {
-      paradasBtn.style.display = 'none';
+    if (isSimActive) {
+      syncStopsLayerUI(0);
       return;
     }
 
-    paradasBtn.style.display = '';
+    // Agrupar por coordenada para conservar todos los ramales y secuencias cuando comparten parada
+    const grouped = new Map();
+    let totalEntries = 0;
 
-    const stopsToShow = [];
-    const seen = new Set();
+    LINEA_E_ROUTES.forEach(meta => {
+      if (!activeStopRamals.has(meta.key)) return;
+      getRealStopsForRoute(meta.key).forEach(f => {
+        const p = f.properties || {};
+        const coords = f.geometry.coordinates;
+        const lat = coords[1], lon = coords[0];
+        const coordKey = `${lat.toFixed(5)}_${lon.toFixed(5)}`;
+        totalEntries++;
 
-    if (hasE1) {
-      getRealStopsForRoute('E-1').forEach(f => {
-        const k = `${f.geometry.coordinates[0]}_${f.geometry.coordinates[1]}`;
-        if (!seen.has(k)) {
-          seen.add(k);
-          stopsToShow.push({ f, color: E_COL[0], ramal: 'Manantial Sur' });
+        if (!grouped.has(coordKey)) {
+          grouped.set(coordKey, {
+            lat,
+            lon,
+            direccion: p.Direccion || 'Parada sin dirección',
+            tipo: p.Tipo || 'Parada Simple',
+            linea: p.Linea || 'E',
+            color: meta.color,
+            entries: []
+          });
         }
-      });
-    }
-
-    if (hasE2) {
-      getRealStopsForRoute('E-2').forEach(f => {
-        const k = `${f.geometry.coordinates[0]}_${f.geometry.coordinates[1]}`;
-        if (!seen.has(k)) {
-          seen.add(k);
-          stopsToShow.push({ f, color: E_COL[1], ramal: 'San Alberto' });
+        const g = grouped.get(coordKey);
+        if ((p.Tipo || '').toLowerCase().includes('refugio')) {
+          g.tipo = p.Tipo;
         }
+        g.entries.push({
+          id: p.id,
+          ramal: p.Ramal || meta.label,
+          label: meta.label,
+          secuencia: p.Secuencia,
+          tipo: p.Tipo || 'Parada Simple',
+          layer: p.layer || '',
+          color: meta.color
+        });
       });
-    }
+    });
 
-    const txtSpan = paradasBtn.querySelector('.ptxt');
-    if (txtSpan) {
-      txtSpan.textContent = `🚏 Paradas (${stopsToShow.length}): ` + (showMapStops ? 'activadas' : 'desactivadas');
-    }
+    syncStopsLayerUI(totalEntries);
 
-    if (!showMapStops) return;
+    if (activeStopRamals.size === 0) return;
 
-    stopsToShow.forEach(item => {
-      const p = item.f.properties;
-      const coords = item.f.geometry.coordinates;
-      const lat = coords[1], lon = coords[0];
-      const marker = L.circleMarker([lat, lon], {
+    grouped.forEach(g => {
+      const isRefugio = (g.tipo || '').toLowerCase().includes('refugio');
+      const isShared = g.entries.length > 1;
+      const baseRadius = isRefugio ? 5.6 : 4.5;
+
+      const marker = L.circleMarker([g.lat, g.lon], {
         pane: 'highlight',
-        radius: 5,
-        color: '#ffffff',
-        weight: 2,
-        fillColor: item.color,
+        radius: baseRadius,
+        color: isShared ? '#0f172a' : '#ffffff',
+        weight: isRefugio ? 2.2 : 1.7,
+        fillColor: g.color,
         fillOpacity: 0.95
       });
 
-      marker.bindTooltip(`<b>🚏 ${p.Direccion}</b><br><small style="color:#cbd5e1">Línea ${p.Linea || 'E'} · Ramal: ${p.Ramal}</small>`, {
-        direction: 'top',
-        className: 'leaflet-tooltip'
-      });
+      const ramalesTooltip = g.entries
+        .map(e => `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${e.color};margin-right:4px;"></span>${e.label} · <b>Sec. #${e.secuencia}</b>`)
+        .join('<br>');
+
+      marker.bindTooltip(
+        `<b>🚏 ${g.direccion}</b><br>` +
+        `<small style="color:#fde68a">${g.tipo}</small><br>` +
+        `<small style="color:#e2e8f0">Línea ${g.linea} · ${ramalesTooltip}</small>`,
+        {
+          direction: 'top',
+          className: 'leaflet-tooltip'
+        }
+      );
 
       marker.on('click', () => {
-        setInfo(`<h5>🚏 Parada: ${p.Direccion}</h5>
-          <div class="m">Propuesta Línea ${p.Linea || 'E'} · Ramal: <b>${p.Ramal}</b><br>
-          Punto de parada optimizado (Sector 5 · Línea E)<br>
-          <small style="color:#64748b">Coordenadas: ${lat.toFixed(5)}, ${lon.toFixed(5)}</small></div>`, marker);
+        const typeCls = isRefugio ? 'refugio' : 'simple';
+        const ramalDetails = g.entries.map(e =>
+          `<div style="margin-top:3px;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${e.color};margin-right:5px;"></span><b>${e.ramal}</b> · Secuencia <b>#${e.secuencia}</b> <small style="color:#64748b">(ID ${e.id})</small></div>`
+        ).join('');
+        setInfo(`<h5>🚏 ${g.direccion}</h5>
+          <div class="m">
+            <span class="stop-type-badge ${typeCls}">${g.tipo}</span>
+            <span class="tag e">Línea ${g.linea} · Sector 5</span>
+            ${ramalDetails}
+            <div style="margin-top:5px;"><small style="color:#64748b">Coordenadas: ${g.lat.toFixed(6)}, ${g.lon.toFixed(6)}</small></div>
+          </div>`, marker);
       });
 
-      marker.on('mouseover', () => marker.setRadius(7.5));
-      marker.on('mouseout', () => marker.setRadius(5));
+      marker.on('mouseover', () => marker.setRadius(baseRadius + 2.5));
+      marker.on('mouseout', () => marker.setRadius(baseRadius));
 
       lMapStopsGroup.addLayer(marker);
     });
   }
+
+  renderStopsRamalList();
 
   function syncProposedMasterCheckboxes() {
     const eFeatures = D.propuesta.features.filter(f => f.properties.sector === 5);
@@ -482,6 +628,7 @@
     }
 
     checkAnyActiveLayers();
+    syncStopRamalsWithActiveRoutes(false);
     updateMapStops();
   }
 
@@ -545,8 +692,8 @@
       const key = getPropKey(f);
       const c = getPropColor(f);
       const isActive = activeProposedLayers.has(key);
-      const hasStops = isRouteWithRealStops(key);
-      const badgeStops = hasStops ? `<span class="badge-stops-pill" title="Cuenta con puntos de paradas optimizadas relevadas en GeoJSON">🚏 Paradas</span>` : '';
+      const realStopsCount = getRealStopsForRoute(key).length;
+      const badgeStops = realStopsCount > 0 ? `<span class="badge-stops-pill" title="Cuenta con ${realStopsCount} paradas reales relevadas (paradasLineaE.geojson)">🚏 ${realStopsCount} paradas</span>` : '';
       rows.push(`<div class="lg-row ${isActive ? 'active' : ''}" data-key="${key}" data-s="${f.properties.sector}" data-fid="${f.properties.fid}">
         <i style="background:${c}"></i>
         <span style="flex:1;">Línea ${f.properties.Linea} · ${f.properties.Recorrido} ${badgeStops}</span>
@@ -881,6 +1028,51 @@
     checkAnyActiveLayers();
   });
 
+  // Toggle master y controles para Paradas Reales Línea E (paradasLineaE.geojson)
+  $('#L-paradas-e')?.addEventListener('change', e => {
+    const isChecked = e.target.checked;
+    e.target.indeterminate = false;
+    if (isChecked) {
+      stopsManualOverride = false;
+      syncStopRamalsWithActiveRoutes(true);
+    } else {
+      stopsManualOverride = true;
+      activeStopRamals.clear();
+    }
+    updateMapStops();
+    checkAnyActiveLayers();
+  });
+
+  $('#btnToggleStopsSub')?.addEventListener('click', e => {
+    e.stopPropagation();
+    const panel = $('#stopsSubpanel');
+    const btn = $('#btnToggleStopsSub');
+    const txt = $('#txtToggleStopsSub');
+    if (!panel) return;
+    const nextCollapsed = panel.classList.toggle('collapsed');
+    if (btn) btn.classList.toggle('collapsed', nextCollapsed);
+    if (txt) txt.textContent = nextCollapsed ? 'Ramales' : 'Contraer';
+  });
+
+  $('#btnStopsAll')?.addEventListener('click', () => {
+    stopsManualOverride = true;
+    LINEA_E_ROUTES.forEach(r => activeStopRamals.add(r.key));
+    updateMapStops();
+  });
+
+  $('#btnStopsSync')?.addEventListener('click', () => {
+    stopsManualOverride = false;
+    syncStopRamalsWithActiveRoutes(true);
+    updateMapStops();
+  });
+
+  $('#btnStopsNone')?.addEventListener('click', () => {
+    stopsManualOverride = true;
+    activeStopRamals.clear();
+    updateMapStops();
+    checkAnyActiveLayers();
+  });
+
   // Toggle master para Línea F (Sector 6)
   $('#L-F')?.addEventListener('change', e => {
     const isChecked = e.target.checked;
@@ -896,7 +1088,15 @@
     checkAnyActiveLayers();
   });
 
-  document.querySelectorAll('input[id^="L-"]').forEach(c => { c.checked = false; c.indeterminate = false; });
+  document.querySelectorAll('input[id^="L-"]').forEach(c => {
+    if (c.id === 'L-paradas-e') {
+      c.checked = true;
+      c.indeterminate = false;
+    } else {
+      c.checked = false;
+      c.indeterminate = false;
+    }
+  });
 
   // foco
   const b56 = () => L.geoJSON(D.propuesta).getBounds();
@@ -1033,8 +1233,6 @@
     routeKey: 'E-1',
     routeFeature: null,
     fleetCount: 9,
-    distPeri: 200,      // m
-    distCentro: 350,    // m
     speedPeri: 22,      // km/h
     speedCentro: 16,    // km/h
     dwellTime: 20,      // s
@@ -1047,9 +1245,8 @@
     lastTs: 0,
     showStops: true,
     showCentroArea: true,
-    stopsMode: 'teoricas', // 'teoricas' | 'reales'
 
-    // Geometría y paradas
+    // Geometría y paradas reales
     totalMeters: 0,
     periMeters: 0,
     centroMeters: 0,
@@ -1087,7 +1284,7 @@
     fillColor: '#f97316',
     fillOpacity: 0.08,
     interactive: true
-  }).bindTooltip('Área Central / Macrocentro (Zona de Congestión · Paradas c/ 350m · 15-20 km/h)', { sticky: true });
+  }).bindTooltip('Área Central / Macrocentro (Zona de Congestión · 15-20 km/h)', { sticky: true });
 
   function getCoordAtDist(d) {
     const cum = Sim.cumDists, pts = Sim.coords;
@@ -1220,89 +1417,50 @@
       }
 
       const isCentro = isPointInCentro(coords[0], coords[1]);
-      const dir = f.properties.Direccion || `Parada #${idx + 1}`;
+      const p = f.properties || {};
+      const dir = p.Direccion || `Parada #${idx + 1}`;
+      const seq = Number(p.Secuencia) || (idx + 1);
+      const tipo = p.Tipo || 'Parada Simple';
 
       mapped.push({
-        id: idx + 1,
+        id: p.id || (idx + 1),
+        secuencia: seq,
+        tipo,
+        layer: p.layer || '',
         coord: coords,
         distMeters: bestAlong,
         isCentro,
         direccion: dir,
-        ramal: f.properties.Ramal,
-        name: `${dir} (${isCentro ? 'Centro · Congestión' : 'Periferia / Barrio'}) · km ${(bestAlong / 1000).toFixed(2)}`
+        ramal: p.Ramal || '',
+        name: `${dir} (Sec. #${seq} · ${isCentro ? 'Centro · Congestión' : 'Periferia / Barrio'}) · km ${(bestAlong / 1000).toFixed(2)}`
       });
     });
 
     mapped.sort((a, b) => a.distMeters - b.distMeters);
-    mapped.forEach((s, i) => { s.index = i; s.id = i + 1; });
+    mapped.forEach((s, i) => { s.index = i; });
     return mapped;
   }
 
   function generateStops() {
     Sim.layerStops.clearLayers();
-    let stops = [];
-
-    const isRealAvail = isRouteWithRealStops(Sim.routeKey);
-    const useReal = Sim.stopsMode === 'reales' && isRealAvail;
-
-    if (useReal) {
-      const realFeats = getRealStopsForRoute(Sim.routeKey);
-      stops = projectRealStopsToRoute(realFeats);
-    } else {
-      const total = Sim.totalMeters;
-      let curDist = 0;
-      let stopIdx = 1;
-
-      // Cabecera inicial (km 0.0)
-      const origin = getCoordAtDist(0);
-      const inCentroOrig = isPointInCentro(origin.coord[0], origin.coord[1]);
-      stops.push({
-        id: 1,
-        index: 0,
-        coord: origin.coord,
-        distMeters: 0,
-        isCentro: inCentroOrig,
-        direccion: 'Cabecera Barrio',
-        name: `Cabecera Barrio (km 0.0) · ${inCentroOrig ? 'Centro' : 'Periferia'}`
-      });
-
-      while (curDist < total - 60) {
-        const pt = getCoordAtDist(curDist);
-        const inCentro = isPointInCentro(pt.coord[0], pt.coord[1]);
-        const stepDist = inCentro ? Sim.distCentro : Sim.distPeri;
-        curDist += stepDist;
-        if (curDist >= total - 60) break;
-
-        const stopPt = getCoordAtDist(curDist);
-        const stopInCentro = isPointInCentro(stopPt.coord[0], stopPt.coord[1]);
-        stops.push({
-          id: stopIdx + 1,
-          index: stopIdx,
-          coord: stopPt.coord,
-          distMeters: curDist,
-          isCentro: stopInCentro,
-          direccion: `Parada P-${stopIdx + 1}`,
-          name: `Parada P-${stopIdx + 1} (${stopInCentro ? 'Centro · Congestión' : 'Periferia / Barrio'}) · km ${(curDist / 1000).toFixed(2)}`
-        });
-        stopIdx++;
-      }
-    }
-
+    const realFeats = getRealStopsForRoute(Sim.routeKey);
+    const stops = realFeats.length ? projectRealStopsToRoute(realFeats) : [];
     Sim.stops = stops;
 
-    if (Sim.showStops) {
+    if (Sim.showStops && stops.length > 0) {
       stops.forEach(s => {
+        const isRefugio = (s.tipo || '').toLowerCase().includes('refugio');
         const marker = L.circleMarker([s.coord[1], s.coord[0]], {
           pane: 'highlight',
-          radius: s.index === 0 ? 6.5 : (useReal ? 5 : 4.5),
+          radius: s.secuencia === 1 ? 6.5 : (isRefugio ? 5.4 : 4.4),
           color: s.isCentro ? '#b45309' : '#0369a1',
-          weight: 1.8,
+          weight: isRefugio ? 2.1 : 1.6,
           fillColor: s.isCentro ? '#f59e0b' : '#38bdf8',
           fillOpacity: 0.95
         }).bindTooltip(
-          useReal ?
-            `<b>🚏 ${s.direccion}</b><br><small>Parada real optimizada (GeoJSON)<br>km ${(s.distMeters / 1000).toFixed(2)} · ${s.isCentro ? 'Centro' : 'Periferia / Barrio'}</small>` :
-            `<b>${s.name}</b><br><small>Esquema a prueba: ${s.isCentro ? Sim.distCentro + 'm (Centro)' : Sim.distPeri + 'm (Barrio)'}</small>`,
+          `<b>🚏 ${s.direccion}</b><br>` +
+          `<small style="color:#fde68a">${s.tipo} · Secuencia #${s.secuencia}</small><br>` +
+          `<small>Ramal ${s.ramal} · km ${(s.distMeters / 1000).toFixed(2)} · ${s.isCentro ? 'Centro' : 'Periferia / Barrio'}</small>`,
           { direction: 'top' }
         );
         Sim.layerStops.addLayer(marker);
@@ -1483,11 +1641,10 @@
     $('#simBarCentro').style.width = pctCentro + '%';
     $('#simPeriStats').textContent = `${fmt(timeDrivePeriMin, 0)} min (${pctPeri}%) · ${numStopsPeri} paradas`;
     $('#simCentroStats').textContent = `${fmt(timeDriveCentroMin, 0)} min (${pctCentro}%) · ${numStopsCentro} paradas`;
-    const isRealActive = Sim.stopsMode === 'reales' && isRouteWithRealStops(Sim.routeKey);
-    if (isRealActive) {
+    if (totalStops > 0) {
       $('#simTotalStopsBadge').textContent = `${totalStops} paradas reales (${numStopsPeri} barrio / ${numStopsCentro} centro)`;
     } else {
-      $('#simTotalStopsBadge').textContent = `${totalStops} paradas en ${(distTotalKm).toFixed(1)} km`;
+      $('#simTotalStopsBadge').textContent = `0 paradas reales cargadas (traza de ${distTotalKm.toFixed(1)} km)`;
     }
 
     // Criterio de despacho
@@ -1722,8 +1879,8 @@
       $('#simFleetVal').textContent = `${optimalFleet} unidades`;
     }
 
-    // Actualizar estado del switch de paradas reales según recorrido
-    updateStopsSourceUI();
+    // Actualizar indicador de paradas reales del recorrido seleccionado
+    updateRealStopsInfoUI();
 
     // Configurar geometría y mapa
     setupRouteGeometry(feat);
@@ -1741,78 +1898,40 @@
     }
   }
 
-  function updateStopsSourceUI() {
-    const isRealAvail = isRouteWithRealStops(Sim.routeKey);
-    const btnReales = $('#btnStopsReales');
-    const btnTeo = $('#btnStopsTeo');
+  function updateRealStopsInfoUI() {
+    const realFeats = getRealStopsForRoute(Sim.routeKey);
     const badge = $('#simBadgeSource');
-    const note = $('#simStopsNote');
-    const theoBox = $('#simTheoreticalInputsBox');
     const realBox = $('#simRealStopsBox');
+    const countTxt = $('#simRealStopsCountTxt');
+    const descTxt = $('#simRealStopsDescTxt');
+    const meta = LINEA_E_ROUTES.find(r => r.key === Sim.routeKey);
 
-    if (!isRealAvail) {
-      Sim.stopsMode = 'teoricas';
-      if (btnReales) {
-        btnReales.disabled = true;
-        btnReales.title = 'Solo disponible para Manantial Sur y San Alberto (Sector 5 - Línea E)';
+    if (realFeats.length > 0) {
+      const refugioCount = realFeats.filter(f => ((f.properties && f.properties.Tipo) || '').toLowerCase().includes('refugio')).length;
+      const simpleCount = realFeats.length - refugioCount;
+      const maxSeq = Math.max(...realFeats.map(f => Number(f.properties.Secuencia) || 0));
+
+      if (realBox) realBox.classList.remove('no-stops');
+      if (badge) {
+        badge.textContent = 'GeoJSON Real';
+        badge.className = 'sim-badge-source reales';
       }
-      if (note) {
-        note.innerHTML = '<span style="color:#94a3b8">ℹ️ Paradas reales relevadas disponibles solo para Manantial Sur y San Alberto (Sector 5).</span>';
-      }
+      if (countTxt) countTxt.textContent = `${realFeats.length} paradas reales · ${meta ? meta.label : Sim.routeKey}`;
+      if (descTxt) descTxt.textContent = `${refugioCount} c/Refugio · ${simpleCount} Simples · Secuencia 1 a ${maxSeq} (paradasLineaE.geojson)`;
     } else {
-      if (btnReales) {
-        btnReales.disabled = false;
-        btnReales.title = 'Usar puntos de paradas optimizados reales del GeoJSON';
+      if (realBox) realBox.classList.add('no-stops');
+      if (badge) {
+        badge.textContent = 'Pendiente';
+        badge.className = 'sim-badge-source no-stops';
       }
-      const count = getRealStopsForRoute(Sim.routeKey).length;
-      if (note) {
-        if (Sim.stopsMode === 'reales') {
-          note.innerHTML = `<span style="color:#15803d;font-weight:600;">✓ Utilizando ${count} paradas reales optimizadas del GeoJSON.</span>`;
-        } else {
-          note.innerHTML = `Esquema paramétrico según distancia en metros. <a href="#" id="lnkSwitchReal" style="color:var(--blue);font-weight:600;text-decoration:underline;">Cambiar a ${count} paradas reales</a>`;
-        }
-      }
-      const lnk = $('#lnkSwitchReal');
-      if (lnk) {
-        lnk.onclick = e => {
-          e.preventDefault();
-          setStopsMode('reales');
-        };
-      }
+      if (countTxt) countTxt.textContent = 'Sin paradas reales cargadas aún';
+      if (descTxt) descTxt.textContent = 'Recorrido de Línea F (Sector 6) sin archivo GeoJSON de paradas reales vinculado.';
     }
-
-    const isReal = Sim.stopsMode === 'reales' && isRealAvail;
-    if (btnTeo) btnTeo.classList.toggle('on', !isReal);
-    if (btnReales) btnReales.classList.toggle('on', isReal);
-    if (badge) {
-      badge.textContent = isReal ? 'Reales' : 'Teóricas';
-      badge.className = 'sim-badge-source' + (isReal ? ' reales' : '');
-    }
-
-    if (theoBox) theoBox.style.display = isReal ? 'none' : '';
-    if (realBox) {
-      realBox.style.display = isReal ? '' : 'none';
-      if (isReal) {
-        const count = getRealStopsForRoute(Sim.routeKey).length;
-        const countTxt = $('#simRealStopsCountTxt');
-        if (countTxt) countTxt.textContent = `${count} paradas reales optimizadas`;
-        const descTxt = $('#simRealStopsDescTxt');
-        if (descTxt) descTxt.textContent = `Puntos del GeoJSON vinculados al ramal ${Sim.routeKey === 'E-1' ? 'Manantial Sur' : 'San Alberto'} de la Línea E`;
-      }
-    }
-  }
-
-  function setStopsMode(mode) {
-    if (mode === 'reales' && !isRouteWithRealStops(Sim.routeKey)) return;
-    Sim.stopsMode = mode;
-    updateStopsSourceUI();
-    generateStops();
-    setupBuses();
-    updateKPIs();
   }
 
   function setSimulationMode(enabled) {
     Sim.active = enabled;
+    isSimActive = enabled;
     const cockpit = $('#simCockpit');
     const btnModeMap = $('#btnModeMap');
     const btnModeSim = $('#btnModeSim');
@@ -1821,6 +1940,9 @@
       if (cockpit) cockpit.style.display = '';
       if (btnModeMap) btnModeMap.classList.remove('on');
       if (btnModeSim) btnModeSim.classList.add('on');
+
+      // Ocultar capa de paradas del visor cartográfico mientras corre el simulador
+      updateMapStops();
 
       // Añadir polígono de centro si está tildado
       if (Sim.showCentroArea && Sim.layerCentroArea && !map.hasLayer(Sim.layerCentroArea)) {
@@ -1846,6 +1968,9 @@
       if (Sim.layerCentroArea && map.hasLayer(Sim.layerCentroArea)) {
         map.removeLayer(Sim.layerCentroArea);
       }
+
+      // Restaurar paradas reales del visor cartográfico según control de capas
+      updateMapStops();
     }
   }
 
@@ -1855,19 +1980,15 @@
     if (routeSelect) {
       const options = D.propuesta.features.map(f => {
         const key = getPropKey(f);
-        const hasStops = isRouteWithRealStops(key);
-        const tagReal = hasStops ? ' ★ [Paradas Reales GeoJSON]' : '';
-        return `<option value="${key}">Línea ${f.properties.Linea} · ${f.properties.Recorrido}${tagReal} (${fmt(f.properties.Longitud, 1)} km · Sector ${f.properties.sector})</option>`;
+        const cnt = getRealStopsForRoute(key).length;
+        const tagReal = cnt > 0 ? ` · ${cnt} paradas reales` : ' · sin paradas reales aún';
+        return `<option value="${key}">Línea ${f.properties.Linea} · ${f.properties.Recorrido} (${fmt(f.properties.Longitud, 1)} km${tagReal})</option>`;
       });
       routeSelect.innerHTML = options.join('');
       routeSelect.addEventListener('change', e => {
         selectSimRoute(e.target.value, true);
       });
     }
-
-    // Toggle modo de paradas teóricas vs reales
-    $('#btnStopsTeo')?.addEventListener('click', () => setStopsMode('teoricas'));
-    $('#btnStopsReales')?.addEventListener('click', () => setStopsMode('reales'));
 
     // Play/Pause
     $('#simBtnPlay')?.addEventListener('click', () => {
@@ -1909,19 +2030,6 @@
     $('#simDwellInput')?.addEventListener('input', e => {
       Sim.dwellTime = parseInt(e.target.value, 10);
       $('#simDwellVal').textContent = `${Sim.dwellTime} seg`;
-      updateKPIs();
-    });
-
-    // Distancias de paradas
-    $('#simDistPeri')?.addEventListener('change', e => {
-      Sim.distPeri = Math.max(80, parseInt(e.target.value, 10) || 200);
-      generateStops();
-      updateKPIs();
-    });
-
-    $('#simDistCentro')?.addEventListener('change', e => {
-      Sim.distCentro = Math.max(100, parseInt(e.target.value, 10) || 350);
-      generateStops();
       updateKPIs();
     });
 
@@ -2002,6 +2110,8 @@
       const pctCentro = ((Sim.centroMeters / Sim.totalMeters) * 100).toFixed(1);
       const numStopsPeri = Sim.stops.filter(s => !s.isCentro).length;
       const numStopsCentro = Sim.stops.filter(s => s.isCentro).length;
+      const numRefugio = Sim.stops.filter(s => (s.tipo || '').toLowerCase().includes('refugio')).length;
+      const numSimple = Sim.stops.length - numRefugio;
 
       const timeDrivePeriMin = (distPeriKm / Sim.speedPeri) * 60;
       const timeDriveCentroMin = (distCentroKm / Sim.speedCentro) * 60;
@@ -2023,10 +2133,10 @@ Secretaría de Movilidad Urbana · Municipalidad de San Miguel de Tucumán
 
 PARÁMETROS OPERATIVOS INGRESADOS:
 • Flota Asignada en Servicio: ${Sim.fleetCount} unidades
-• Esquema de Paradas a Prueba:
-  - En Periferia / Barrios: cada ${Sim.distPeri} metros (${numStopsPeri} paradas)
-  - En Centro (Congestión): cada ${Sim.distCentro} metros (${numStopsCentro} paradas)
-  - Total de Paradas del Circuito: ${Sim.stops.length} paradas
+• Esquema de Paradas Reales (Plan de Reordenamiento · GeoJSON):
+  - Total de Paradas del Circuito: ${Sim.stops.length} paradas (${numRefugio} c/Refugio · ${numSimple} Simples)
+  - En Periferia / Barrios: ${numStopsPeri} paradas
+  - En Macrocentro (Congestión): ${numStopsCentro} paradas
 • Velocidades Comerciales Ingresadas:
   - En Periferia / Barrios: ${Sim.speedPeri.toFixed(1)} km/h
   - En Macrocentro: ${Sim.speedCentro.toFixed(1)} km/h
@@ -2110,6 +2220,7 @@ RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
   });
 
   initSimulationUI();
+  updateMapStops(); // Cargar por defecto las paradas reales de paradasLineaE.geojson
 
   window.addEventListener('load', () => setTimeout(() => map.invalidateSize(), 300));
 })();

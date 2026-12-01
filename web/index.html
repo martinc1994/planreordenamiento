@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 
 <body>
@@ -127,6 +127,24 @@
               </div>
             </div>
             <label class="layer"><input type="checkbox" id="L-E"><i class="sw" style="background:#0066ff"></i><span>Propuesta Línea E<small>Sector 5 · Activar todos los 4 recorridos</small></span></label>
+            <!-- PARADAS REALES LÍNEA E (SECTOR 5 - CARGADAS POR DEFECTO) -->
+            <div class="sectors-control-card stops-control-card">
+              <div class="sectors-master-header">
+                <label class="layer layer-sectors-master"><input type="checkbox" id="L-paradas-e" checked><i class="sw sw-stop"></i><span>Paradas Línea E (Reales)<small id="paradasESubtxt">269 paradas · 4 ramales (Sector 5)</small></span></label>
+                <button type="button" class="btn-toggle-sec-sub collapsed" id="btnToggleStopsSub" title="Desplegar u ocultar paradas por ramal">
+                  <span id="txtToggleStopsSub">Ramales</span>
+                  <svg class="icon-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+              </div>
+              <div class="sectors-subpanel collapsed" id="stopsSubpanel">
+                <div class="sectors-quick-bar">
+                  <button type="button" class="btn-sec-action" id="btnStopsAll">Todas (4)</button>
+                  <button type="button" class="btn-sec-action" id="btnStopsSync">Según activos</button>
+                  <button type="button" class="btn-sec-action" id="btnStopsNone">Limpiar</button>
+                </div>
+                <div class="sectors-individual-list" id="stopsRamalList"></div>
+              </div>
+            </div>
             <label class="layer"><input type="checkbox" id="L-F"><i class="sw" style="background:#e4572e"></i><span>Propuesta Línea F<small>Sector 6 · Activar todos los 3 recorridos</small></span></label>
             <label class="layer"><input type="checkbox" id="L-cob"><i class="sw"
                 style="background:rgba(239,68,68,0.7);border:1px dashed #dc2626"></i><span>Zonas a &gt;350
@@ -243,52 +261,16 @@
                   <span><b>Despacho Origen-Destino:</b> <span id="simDispatchSplitTxt">65% Cabecera Barrio (6 coches) · 35% Punto Céntrico (3 coches)</span></span>
                 </div>
 
-                <div class="sim-group-box" id="simStopsSourceBox">
+                <div class="sim-group-box sim-real-stops-card" id="simRealStopsBox">
                   <div class="sim-stops-source-header">
-                    <span class="sim-box-title">Fuente de Paradas del Modelo</span>
-                    <span class="sim-badge-source" id="simBadgeSource">Teóricas</span>
+                    <span class="sim-box-title">Esquema de Paradas Reales</span>
+                    <span class="sim-badge-source reales" id="simBadgeSource">GeoJSON Real</span>
                   </div>
-                  <div class="sim-source-toggle" id="simSourceToggle">
-                    <button type="button" class="sim-src-btn on" id="btnStopsTeo" data-mode="teoricas">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 6H3M21 12H3M21 18H3"/></svg>
-                      Teóricas (Distancia)
-                    </button>
-                    <button type="button" class="sim-src-btn" id="btnStopsReales" data-mode="reales">
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
-                      Reales Optimizadas (GeoJSON)
-                    </button>
-                  </div>
-                  <div class="sim-stops-note" id="simStopsNote">
-                    Esquema paramétrico a prueba según distancia en metros.
-                  </div>
-                </div>
-
-                <div class="sim-group-box" id="simTheoreticalInputsBox">
-                  <span class="sim-box-title">Esquema de Paradas a Prueba (Metros)</span>
-                  <div class="sim-inputs-two">
-                    <div class="sim-input-pill">
-                      <label>En Periferia / Barrios</label>
-                      <div class="sim-input-wrap">
-                        <input type="number" id="simDistPeri" value="200" step="25" min="100" max="600">
-                        <span>m</span>
-                      </div>
-                    </div>
-                    <div class="sim-input-pill">
-                      <label>En Centro (Congestión)</label>
-                      <div class="sim-input-wrap">
-                        <input type="number" id="simDistCentro" value="350" step="25" min="150" max="800">
-                        <span>m</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="sim-group-box sim-real-stops-card" id="simRealStopsBox" style="display:none">
                   <div class="sim-real-card-inner">
                     <div class="sim-real-card-icon">🚏</div>
                     <div>
-                      <b id="simRealStopsCountTxt">66 paradas reales optimizadas</b>
-                      <small id="simRealStopsDescTxt">Puntos relevados con georreferenciación y distancias reales (GeoJSON)</small>
+                      <b id="simRealStopsCountTxt">81 paradas reales (Plan de Reordenamiento)</b>
+                      <small id="simRealStopsDescTxt">Puntos relevados por Ramal y Secuencia (paradasLineaE.geojson)</small>
                     </div>
                   </div>
                 </div>
@@ -512,7 +494,7 @@
                     <td><b>Configuración de red</b></td>
                     <td>121.5 km.</td>
                     <td>80.7 km.</td>
-                    <td>—</td>
+                    <td>—</td> 
                   </tr>
                   <tr>
                     <td><b>Flota en hora pico (07:00 – 09:30)</b></td>
@@ -622,8 +604,8 @@
   </footer>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="data.js?v=3"></script>
-  <script src="app.js?v=5"></script>
+  <script src="data.js?v=4"></script>
+  <script src="app.js?v=6"></script>
 </body>
 
 </html>
