@@ -2692,3 +2692,337 @@ footer .small {
   background: #e2e8f0;
 }
 
+/* =======================================================
+   MÓDULO DE AUTENTICACIÓN Y GESTIÓN DE USUARIOS (ADMIN)
+   ======================================================= */
+.nav-auth {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 12px;
+}
+
+.nav-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #dbe4f0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.nav-role-tag {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.nav-role-tag.admin {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.nav-role-tag.invitado {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.nav-auth-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font: 600 12px 'Poppins', sans-serif;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.nav-auth-btn.admin-btn:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+  background: #eff6ff;
+}
+
+.nav-auth-btn.logout-btn:hover {
+  border-color: #ef4444;
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+.auth-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20000;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.auth-modal {
+  width: 100%;
+  max-width: 780px;
+  max-height: 88vh;
+  background: #ffffff;
+  border-radius: 18px;
+  border: 1px solid #dbe4f0;
+  box-shadow: 0 28px 65px rgba(15, 23, 42, 0.32);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.auth-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px;
+  background: linear-gradient(135deg, #0052d4, #0066ff);
+  color: #ffffff;
+}
+
+.auth-modal-eyebrow {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+}
+
+.auth-modal-header h3 {
+  font-size: 18px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.auth-modal-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.auth-modal-close:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.auth-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 12px 24px 0;
+  border-bottom: 1px solid var(--line);
+  background: #f8fafc;
+}
+
+.auth-tab {
+  padding: 8px 14px;
+  border: none;
+  border-bottom: 2.5px solid transparent;
+  background: transparent;
+  font: 600 13px 'Poppins', sans-serif;
+  color: var(--mut);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.auth-tab.on {
+  color: var(--blue);
+  border-bottom-color: var(--blue);
+}
+
+.auth-modal-msg {
+  margin: 12px 24px 0;
+  padding: 9px 13px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.auth-modal-msg.ok {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #15803d;
+}
+
+.auth-modal-msg.err {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+
+.auth-tab-pane {
+  display: none;
+  padding: 18px 24px 22px;
+  overflow-y: auto;
+}
+
+.auth-tab-pane.on {
+  display: block;
+}
+
+.auth-create-form {
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 16px;
+}
+
+.auth-form-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #475569;
+  margin-bottom: 10px;
+}
+
+.auth-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr 1fr 0.9fr auto;
+  gap: 8px;
+}
+
+.auth-form-grid input,
+.auth-form-grid select {
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font: 500 12.5px 'Poppins', sans-serif;
+  background: #ffffff;
+  color: var(--ink);
+  outline: none;
+}
+
+.auth-form-grid input:focus,
+.auth-form-grid select:focus {
+  border-color: var(--blue);
+}
+
+.auth-btn-primary {
+  padding: 8px 14px;
+  border: none;
+  border-radius: 8px;
+  background: var(--blue);
+  color: #ffffff;
+  font: 600 12.5px 'Poppins', sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.auth-btn-primary:hover {
+  background: #0052d4;
+}
+
+.auth-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.auth-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.auth-tbl th {
+  background: #f8fafc;
+  color: #475569;
+  text-transform: uppercase;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.auth-tbl td {
+  padding: 9px 12px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.auth-status-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.auth-status-pill.active {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.auth-status-pill.inactive {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.auth-actions-cell {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.auth-mini-btn {
+  padding: 4px 8px;
+  font: 600 11px 'Poppins', sans-serif;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  cursor: pointer;
+}
+
+.auth-mini-btn:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+
+.auth-mini-btn.danger:hover {
+  border-color: #ef4444;
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+.auth-evt-tag {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.auth-evt-tag.login_ok { background: #dcfce7; color: #15803d; }
+.auth-evt-tag.login_failed,
+.auth-evt-tag.login_blocked { background: #fee2e2; color: #b91c1c; }
+
+@media (max-width: 720px) {
+  .auth-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

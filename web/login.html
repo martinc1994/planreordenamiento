@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Acceso Restringido · Sec. de Movilidad Urbana</title>
+  <link rel="shortcut icon" href="/assets/logosmt.png" type="image/x-icon">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --blue: #0066ff;
+      --sky: #2eb1ff;
+      --sun: #f4dc00;
+      --ink: #0f172a;
+      --mut: #64748b;
+      --line: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Poppins', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background:
+        radial-gradient(circle at 15% 15%, rgba(0, 102, 255, 0.14), transparent 42%),
+        radial-gradient(circle at 85% 85%, rgba(46, 177, 255, 0.16), transparent 44%),
+        linear-gradient(135deg, #f8fafc 0%, #eef4ff 100%);
+      color: var(--ink);
+    }
+
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background: #ffffff;
+      border: 1px solid #dbe7f8;
+      border-radius: 20px;
+      box-shadow: 0 24px 60px -18px rgba(0, 50, 140, 0.22);
+      overflow: hidden;
+    }
+
+    .login-banner {
+      background: linear-gradient(135deg, #0052d4 0%, #0066ff 55%, #1d9bf0 100%);
+      color: #ffffff;
+      padding: 28px 28px 24px;
+      position: relative;
+    }
+
+    .login-banner::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--sun), #ffe64d, var(--sky));
+    }
+
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .brand-pill .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--sun);
+      box-shadow: 0 0 0 3px rgba(244, 220, 0, 0.28);
+    }
+
+    .login-banner h1 {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.25;
+      margin-bottom: 6px;
+    }
+
+    .login-banner p {
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.86);
+      line-height: 1.45;
+    }
+
+    .login-body {
+      padding: 26px 28px 28px;
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #334155;
+      margin-bottom: 6px;
+    }
+
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .input-wrap input {
+      width: 100%;
+      padding: 11px 40px 11px 14px;
+      border: 1.5px solid var(--line);
+      border-radius: 10px;
+      font: 500 14px 'Poppins', sans-serif;
+      color: var(--ink);
+      background: #f8fafc;
+      outline: none;
+      transition: all 0.2s ease;
+    }
+
+    .input-wrap input:focus {
+      background: #ffffff;
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.14);
+    }
+
+    .btn-eye {
+      position: absolute;
+      right: 10px;
+      background: transparent;
+      border: none;
+      color: var(--mut);
+      cursor: pointer;
+      padding: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-eye:hover {
+      color: var(--blue);
+    }
+
+    .err-box {
+      display: none;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #b91c1c;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 10px 12px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      line-height: 1.4;
+    }
+
+    .err-box.show {
+      display: block;
+    }
+
+    .btn-submit {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #0052d4, #0066ff);
+      color: #ffffff;
+      font: 600 14px 'Poppins', sans-serif;
+      cursor: pointer;
+      box-shadow: 0 10px 24px -8px rgba(0, 102, 255, 0.55);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn-submit:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 14px 28px -8px rgba(0, 102, 255, 0.65);
+    }
+
+    .btn-submit:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    .login-footer {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid #f1f5f9;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--mut);
+      line-height: 1.4;
+    }
+
+    .lock-ico {
+      flex: none;
+      color: #0284c7;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="login-card">
+    <div class="login-banner">
+      <div class="brand-pill"><span class="dot"></span>Sec. de Movilidad Urbana</div>
+      <h1>Plan Piloto de Reordenamiento</h1>
+      <p>Visor Cartográfico y Simulador Operativo por parámetros reales de operación</p>
+    </div>
+
+    <div class="login-body">
+      <div class="err-box" id="errBox" role="alert"></div>
+
+      <form id="loginForm" autocomplete="off">
+        <div class="field">
+          <label for="username">Usuario</label>
+          <div class="input-wrap">
+            <input type="text" id="username" name="username" placeholder="Ingresá tu usuario" required autofocus autocomplete="username">
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="password">Contraseña</label>
+          <div class="input-wrap">
+            <input type="password" id="password" name="password" placeholder="Ingresá tu contraseña" required autocomplete="current-password">
+            <button type="button" class="btn-eye" id="btnEye" title="Mostrar u ocultar contraseña" aria-label="Mostrar contraseña">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-submit" id="btnSubmit">Ingresar al Visor</button>
+      </form>
+
+      <div class="login-footer">
+        <svg class="lock-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+        <span>Información técnica de uso reservado. Todos los accesos quedan registrados.</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const form = document.getElementById('loginForm');
+      const errBox = document.getElementById('errBox');
+      const btnSubmit = document.getElementById('btnSubmit');
+      const pwdInput = document.getElementById('password');
+      const btnEye = document.getElementById('btnEye');
+
+      btnEye.addEventListener('click', () => {
+        const isPwd = pwdInput.type === 'password';
+        pwdInput.type = isPwd ? 'text' : 'password';
+      });
+
+      function showErr(msg) {
+        errBox.textContent = msg;
+        errBox.classList.add('show');
+      }
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errBox.classList.remove('show');
+        btnSubmit.disabled = true;
+        btnSubmit.textContent = 'Verificando credenciales...';
+
+        try {
+          const res = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+              username: document.getElementById('username').value.trim(),
+              password: pwdInput.value
+            })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            showErr(data.error || 'No se pudo iniciar sesión.');
+            btnSubmit.disabled = false;
+            btnSubmit.textContent = 'Ingresar al Visor';
+            pwdInput.select();
+            return;
+          }
+          window.location.replace('/');
+        } catch (err) {
+          showErr('Error de conexión con el servidor local.');
+          btnSubmit.disabled = false;
+          btnSubmit.textContent = 'Ingresar al Visor';
+        }
+      });
+    })();
+  </script>
+</body>
+
+</html>

@@ -362,8 +362,8 @@
   }
 
   const lMapStopsGroup = L.layerGroup().addTo(map);
-  const activeStopRamals = new Set(LINEA_E_ROUTES.map(r => r.key)); // Por defecto: los 4 ramales de Línea E activos
-  let stopsManualOverride = false;
+  const activeStopRamals = new Set(); // Inicia vacía para que el lienzo arranque en blanco
+  let stopsManualOverride = true;
   let isSimActive = false;
 
   const ParadasControl = L.Control.extend({
@@ -475,7 +475,8 @@
     });
 
     if (paradasBtn) {
-      paradasBtn.style.display = isSimActive ? 'none' : '';
+      const anyActiveE = LINEA_E_ROUTES.some(r => activeProposedLayers.has(r.key));
+      paradasBtn.style.display = (isSimActive || (countRamals === 0 && !anyActiveE)) ? 'none' : '';
       paradasBtn.classList.toggle('on', countRamals > 0);
       const txtSpan = paradasBtn.querySelector('.ptxt');
       if (txtSpan) {
@@ -1089,13 +1090,8 @@
   });
 
   document.querySelectorAll('input[id^="L-"]').forEach(c => {
-    if (c.id === 'L-paradas-e') {
-      c.checked = true;
-      c.indeterminate = false;
-    } else {
-      c.checked = false;
-      c.indeterminate = false;
-    }
+    c.checked = false;
+    c.indeterminate = false;
   });
 
   // foco
@@ -1924,7 +1920,7 @@
         badge.textContent = 'Pendiente';
         badge.className = 'sim-badge-source no-stops';
       }
-      if (countTxt) countTxt.textContent = 'Sin paradas reales cargadas aún';
+      if (countTxt) countTxt.textContent = 'Capa de paradas, pendiente';
       if (descTxt) descTxt.textContent = 'Recorrido de Línea F (Sector 6) sin archivo GeoJSON de paradas reales vinculado.';
     }
   }
@@ -2220,7 +2216,222 @@ RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
   });
 
   initSimulationUI();
-  updateMapStops(); // Cargar por defecto las paradas reales de paradasLineaE.geojson
+  updateMapStops(); // Sincroniza estado inicial (lienzo limpio sin paradas activas)
+
+  /* ==========================================================================
+     MÓDULO DE SESIÓN Y GESTIÓN DE USUARIOS (ADMIN)
+     ========================================================================== */
+  (function initAuthModule() {
+    const navAuth = $('#navAuth');
+    const navUserPill = $('#navUserPill');
+    const btnOpenUsers = $('#btnOpenUsersModal');
+    const btnLogout = $('#btnLogout');
+    const modal = $('#usersModal');
+    const btnClose = $('#btnCloseUsersModal');
+    const msgBox = $('#usersModalMsg');
+    const tbodyUsers = $('#usersTableBody');
+    const tbodyAudit = $('#auditTableBody');
+    const formCreate = $('#formCreateUser');
+    let currentUser = null;
+
+    function showModalMsg(text, isError = false) {
+      if (!msgBox) return;
+      msgBox.textContent = text;
+      msgBox.className = 'auth-modal-msg ' + (isError ? 'err' : 'ok');
+      msgBox.style.display = 'block';
+      clearTimeout(showModalMsg._t);
+      showModalMsg._t = setTimeout(() => { msgBox.style.display = 'none'; }, 4500);
+    }
+
+    function escapeHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function loadUsersAndAudit() {
+      try {
+        const res = await fetch('/api/users', { credentials: 'same-origin' });
+        if (res.status === 401) { window.location.replace('/login'); return; }
+        const data = await res.json();
+        if (!res.ok) {
+          showModalMsg(data.error || 'No se pudo cargar la lista de usuarios.', true);
+          return;
+        }
+        renderUsersTable(data.users || []);
+        renderAuditTable(data.audit || []);
+      } catch {
+        showModalMsg('Error de conexión con el servidor.', true);
+      }
+    }
+
+    function renderUsersTable(users) {
+      if (!tbodyUsers) return;
+      tbodyUsers.innerHTML = users.map(u => {
+        const isSelf = currentUser && u.username === currentUser.username;
+        const roleCls = u.role === 'admin' ? 'admin' : 'invitado';
+        const statusCls = u.active ? 'active' : 'inactive';
+        return `
+          <tr data-u="${escapeHtml(u.username)}">
+            <td><b>${escapeHtml(u.username)}</b>${isSelf ? ' <small style="color:#64748b">(vos)</small>' : ''}</td>
+            <td>${escapeHtml(u.name || '')}</td>
+            <td><span class="nav-role-tag ${roleCls}">${escapeHtml(u.role)}</span></td>
+            <td><span class="auth-status-pill ${statusCls}">${u.active ? 'Activo' : 'Inactivo'}</span></td>
+            <td><small style="color:#64748b">${escapeHtml(u.last_login || 'Nunca')}</small></td>
+            <td class="auth-actions-cell">
+              <button type="button" class="auth-mini-btn" data-act="pwd" title="Cambiar contraseña">Clave</button>
+              ${!isSelf ? `<button type="button" class="auth-mini-btn" data-act="toggle" data-active="${u.active ? '1' : '0'}">${u.active ? 'Desactivar' : 'Activar'}</button>` : ''}
+              ${!isSelf ? `<button type="button" class="auth-mini-btn danger" data-act="del" title="Eliminar usuario">Eliminar</button>` : ''}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderAuditTable(audit) {
+      if (!tbodyAudit) return;
+      if (!audit.length) {
+        tbodyAudit.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:18px;">Sin registros aún</td></tr>';
+        return;
+      }
+      tbodyAudit.innerHTML = audit.map(a => `
+        <tr>
+          <td><small>${escapeHtml(a.ts)}</small></td>
+          <td><span class="auth-evt-tag ${escapeHtml(a.event)}">${escapeHtml(a.event)}</span></td>
+          <td><b>${escapeHtml(a.username)}</b></td>
+          <td><small>${escapeHtml(a.ip)}</small></td>
+          <td><small style="color:#475569">${escapeHtml(a.detail || '')}</small></td>
+        </tr>
+      `).join('');
+    }
+
+    tbodyUsers?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const tr = btn.closest('tr[data-u]');
+      if (!tr) return;
+      const uname = tr.dataset.u;
+      const act = btn.dataset.act;
+
+      if (act === 'pwd') {
+        const newPwd = window.prompt(`Nueva contraseña para "${uname}" (mínimo 6 caracteres):`);
+        if (!newPwd) return;
+        const res = await fetch(`/api/users/${encodeURIComponent(uname)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ password: newPwd })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return showModalMsg(data.error || 'Error al actualizar contraseña.', true);
+        showModalMsg(`Contraseña actualizada para "${uname}".`);
+        loadUsersAndAudit();
+      } else if (act === 'toggle') {
+        const isActive = btn.dataset.active === '1';
+        const res = await fetch(`/api/users/${encodeURIComponent(uname)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ active: !isActive })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return showModalMsg(data.error || 'No se pudo actualizar el estado.', true);
+        showModalMsg(`Usuario "${uname}" ${isActive ? 'desactivado' : 'activado'}.`);
+        loadUsersAndAudit();
+      } else if (act === 'del') {
+        if (!window.confirm(`¿Eliminar definitivamente al usuario "${uname}"?`)) return;
+        const res = await fetch(`/api/users/${encodeURIComponent(uname)}`, {
+          method: 'DELETE',
+          credentials: 'same-origin'
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) return showModalMsg(data.error || 'No se pudo eliminar el usuario.', true);
+        showModalMsg(`Usuario "${uname}" eliminado.`);
+        loadUsersAndAudit();
+      }
+    });
+
+    formCreate?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = $('#newUserUsername').value.trim();
+      const name = $('#newUserName').value.trim();
+      const password = $('#newUserPassword').value;
+      const role = $('#newUserRole').value;
+
+      const res = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ username, name, password, role })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showModalMsg(data.error || 'No se pudo crear el usuario.', true);
+        return;
+      }
+      formCreate.reset();
+      showModalMsg(`Usuario "${username}" (${role}) creado correctamente.`);
+      loadUsersAndAudit();
+    });
+
+    document.querySelectorAll('.auth-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('on'));
+        tab.classList.add('on');
+        const target = tab.dataset.authTab;
+        $('#authPaneUsers')?.classList.toggle('on', target === 'users');
+        $('#authPaneAudit')?.classList.toggle('on', target === 'audit');
+      });
+    });
+
+    btnOpenUsers?.addEventListener('click', () => {
+      if (modal) {
+        modal.style.display = 'flex';
+        loadUsersAndAudit();
+      }
+    });
+
+    btnClose?.addEventListener('click', () => {
+      if (modal) modal.style.display = 'none';
+    });
+
+    modal?.addEventListener('click', (e) => {
+      if (e.target === modal) modal.style.display = 'none';
+    });
+
+    btnLogout?.addEventListener('click', async () => {
+      try {
+        await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
+      } finally {
+        window.location.replace('/login');
+      }
+    });
+
+    fetch('/api/me', { credentials: 'same-origin' })
+      .then(async res => {
+        if (res.status === 401) {
+          window.location.replace('/login');
+          return;
+        }
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || !data.user) return;
+        currentUser = data.user;
+        if (navAuth) navAuth.style.display = 'flex';
+        if (navUserPill) {
+          const roleCls = currentUser.role === 'admin' ? 'admin' : 'invitado';
+          navUserPill.innerHTML = `<span class="nav-user-name">${escapeHtml(currentUser.username)}</span><span class="nav-role-tag ${roleCls}">${escapeHtml(currentUser.role)}</span>`;
+        }
+        if (btnOpenUsers) {
+          btnOpenUsers.style.display = currentUser.role === 'admin' ? 'inline-flex' : 'none';
+        }
+      })
+      .catch(() => {
+        // Sin servidor backend (modo archivo estático)
+      });
+  })();
 
   window.addEventListener('load', () => setTimeout(() => map.invalidateSize(), 300));
 })();

@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 
 <body>
@@ -27,6 +27,17 @@
       <a href="#conclusiones">Conclusiones</a>
       <a href="#modelo">Modelo predictivo</a>
     </nav>
+    <div class="nav-auth" id="navAuth" style="display:none">
+      <span class="nav-user-pill" id="navUserPill"></span>
+      <button type="button" class="nav-auth-btn admin-btn" id="btnOpenUsersModal" style="display:none" title="Administrar usuarios y registro de accesos">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Usuarios
+      </button>
+      <button type="button" class="nav-auth-btn logout-btn" id="btnLogout" title="Cerrar sesión">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        Salir
+      </button>
+    </div>
   </header>
 
   <main>
@@ -127,10 +138,10 @@
               </div>
             </div>
             <label class="layer"><input type="checkbox" id="L-E"><i class="sw" style="background:#0066ff"></i><span>Propuesta Línea E<small>Sector 5 · Activar todos los 4 recorridos</small></span></label>
-            <!-- PARADAS REALES LÍNEA E (SECTOR 5 - CARGADAS POR DEFECTO) -->
+            <!-- PARADAS REALES LÍNEA E (SECTOR 5 · INICIA DESACTIVADA) -->
             <div class="sectors-control-card stops-control-card">
               <div class="sectors-master-header">
-                <label class="layer layer-sectors-master"><input type="checkbox" id="L-paradas-e" checked><i class="sw sw-stop"></i><span>Paradas Línea E (Reales)<small id="paradasESubtxt">269 paradas · 4 ramales (Sector 5)</small></span></label>
+                <label class="layer layer-sectors-master"><input type="checkbox" id="L-paradas-e"><i class="sw sw-stop"></i><span>Paradas Línea E (Reales)<small id="paradasESubtxt">269 paradas reales disponibles (4 ramales)</small></span></label>
                 <button type="button" class="btn-toggle-sec-sub collapsed" id="btnToggleStopsSub" title="Desplegar u ocultar paradas por ramal">
                   <span id="txtToggleStopsSub">Ramales</span>
                   <svg class="icon-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
@@ -258,7 +269,7 @@
 
                 <div class="sim-dispatch-criterion-box" id="simDispatchBox">
                   <span class="sim-dispatch-icon">⚖️</span>
-                  <span><b>Despacho Origen-Destino:</b> <span id="simDispatchSplitTxt">65% Cabecera Barrio (6 coches) · 35% Punto Céntrico (3 coches)</span></span>
+                  <span><b>Origen-Destino:</b> <span id="simDispatchSplitTxt">65% Cabecera Barrio (6 coches) · 35% Punto Céntrico (3 coches)</span></span>
                 </div>
 
                 <div class="sim-group-box sim-real-stops-card" id="simRealStopsBox">
@@ -603,9 +614,78 @@
     </div>
   </footer>
 
+  <!-- MODAL DE GESTIÓN DE USUARIOS Y ACCESOS (SOLO ADMIN) -->
+  <div class="auth-modal-backdrop" id="usersModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="usersModalTitle">
+    <div class="auth-modal">
+      <div class="auth-modal-header">
+        <div>
+          <span class="auth-modal-eyebrow">Seguridad y Control de Acceso</span>
+          <h3 id="usersModalTitle">Gestión de Usuarios</h3>
+        </div>
+        <button type="button" class="auth-modal-close" id="btnCloseUsersModal" title="Cerrar">✕</button>
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab on" data-auth-tab="users">Usuarios registrados</button>
+        <button type="button" class="auth-tab" data-auth-tab="audit">Registro de accesos</button>
+      </div>
+
+      <div class="auth-modal-msg" id="usersModalMsg" style="display:none"></div>
+
+      <div class="auth-tab-pane on" id="authPaneUsers">
+        <form class="auth-create-form" id="formCreateUser" autocomplete="off">
+          <div class="auth-form-title">Crear nuevo usuario</div>
+          <div class="auth-form-grid">
+            <input type="text" id="newUserUsername" placeholder="Usuario (ej: tecnico1)" required minlength="3" maxlength="32">
+            <input type="text" id="newUserName" placeholder="Nombre y apellido" maxlength="80">
+            <input type="password" id="newUserPassword" placeholder="Contraseña (mín. 6)" required minlength="6">
+            <select id="newUserRole">
+              <option value="invitado">Rol: Invitado</option>
+              <option value="admin">Rol: Admin</option>
+            </select>
+            <button type="submit" class="auth-btn-primary">Agregar</button>
+          </div>
+        </form>
+
+        <div class="auth-table-wrap">
+          <table class="auth-tbl">
+            <thead>
+              <tr>
+                <th>Usuario</th>
+                <th>Nombre</th>
+                <th>Rol</th>
+                <th>Estado</th>
+                <th>Último acceso</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="usersTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="auth-tab-pane" id="authPaneAudit">
+        <div class="auth-table-wrap">
+          <table class="auth-tbl">
+            <thead>
+              <tr>
+                <th>Fecha y hora</th>
+                <th>Evento</th>
+                <th>Usuario</th>
+                <th>IP</th>
+                <th>Detalle</th>
+              </tr>
+            </thead>
+            <tbody id="auditTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="data.js?v=4"></script>
-  <script src="app.js?v=6"></script>
+  <script src="data.js?v=5"></script>
+  <script src="app.js?v=7"></script>
 </body>
 
 </html>

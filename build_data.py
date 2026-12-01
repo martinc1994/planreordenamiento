@@ -36,7 +36,7 @@ def feats(name, drop=('path',)):
 
 actual = feats('recorridos_actuales.geojson')
 sect = feats('sectores.geojson')
-e = feats('LE_SECTOR5.geojson')
+e = feats('LE_SECTOR5act.geojson')
 f6 = feats('LF_SECTOR6.geojson')
 gpk = feats('Recorrido Actual vs Linea E.gpkg.geojson')
 paradas_e_raw = feats('paradasLineaE.geojson')
