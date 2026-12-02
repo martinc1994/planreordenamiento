@@ -28,28 +28,84 @@
       font-family: 'Poppins', system-ui, sans-serif;
       min-height: 100vh;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 24px;
-      background:
-        radial-gradient(circle at 15% 15%, rgba(0, 102, 255, 0.14), transparent 42%),
-        radial-gradient(circle at 85% 85%, rgba(46, 177, 255, 0.16), transparent 44%),
-        linear-gradient(135deg, #f8fafc 0%, #eef4ff 100%);
+      gap: 18px;
+      padding: 24px 24px 22px;
+      position: relative;
+      background-color: #0b1324;
+      background-image:
+        linear-gradient(160deg, rgba(6, 12, 28, 0.76) 0%, rgba(10, 22, 48, 0.72) 50%, rgba(6, 12, 28, 0.84) 100%),
+        url('/assets/back.webp');
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      background-attachment: fixed;
       color: var(--ink);
+    }
+
+    .login-top-logo {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      max-width: 420px;
+    }
+
+    .login-top-logo img {
+      height: 58px;
+      width: auto;
+      max-width: 240px;
+      object-fit: contain;
+      filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.45));
     }
 
     .login-card {
       width: 100%;
       max-width: 420px;
       background: #ffffff;
-      border: 1px solid #dbe7f8;
+      border: 1px solid rgba(255, 255, 255, 0.85);
       border-radius: 20px;
-      box-shadow: 0 24px 60px -18px rgba(0, 50, 140, 0.22);
+      box-shadow: 0 28px 70px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.12);
       overflow: hidden;
+      position: relative;
+      z-index: 1;
+    }
+
+    .login-credits {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 420px;
+      color: rgba(241, 245, 249, 0.92);
+      font-size: 12px;
+      line-height: 1.55;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+    }
+
+    .login-credits .credits-title {
+      width: 100%;
+      max-width: 420px;
+      font-weight: 600;
+      color: #ffffff;
+      text-align: justify;
+      margin-bottom: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    .login-credits .credits-sub {
+      color: rgba(226, 232, 240, 0.85);
+      font-size: 11.5px;
+      text-align: left;
+      line-height: 1.6;
     }
 
     .login-banner {
-      background: linear-gradient(135deg, #0052d4 0%, #0066ff 55%, #1d9bf0 100%);
+      background: linear-gradient(135deg, #0a2558 0%, #0066ff 100%);
       color: #ffffff;
       padding: 28px 28px 24px;
       position: relative;
@@ -174,12 +230,18 @@
       display: block;
     }
 
+    .err-box.warn {
+      background: #fffbeb;
+      border-color: #fde68a;
+      color: #92400e;
+    }
+
     .btn-submit {
       width: 100%;
       padding: 12px 16px;
       border: none;
       border-radius: 11px;
-      background: linear-gradient(135deg, #0052d4, #0066ff);
+      background: linear-gradient(135deg, #0a2558 0%, #0066ff 100%);
       color: #ffffff;
       font: 600 14px 'Poppins', sans-serif;
       cursor: pointer;
@@ -217,11 +279,14 @@
 </head>
 
 <body>
+  <div class="login-top-logo">
+    <img src="/assets/logo_login.png" alt="Municipalidad de San Miguel de Tucumán">
+  </div>
+
   <div class="login-card">
     <div class="login-banner">
       <div class="brand-pill"><span class="dot"></span>Sec. de Movilidad Urbana</div>
-      <h1>Plan Piloto de Reordenamiento</h1>
-      <p>Visor Cartográfico y Simulador Operativo por parámetros reales de operación</p>
+      <h1>Plan de Reordenamiento</h1>
     </div>
 
     <div class="login-body">
@@ -248,7 +313,7 @@
           </div>
         </div>
 
-        <button type="submit" class="btn-submit" id="btnSubmit">Ingresar al Visor</button>
+        <button type="submit" class="btn-submit" id="btnSubmit">Ingresar</button>
       </form>
 
       <div class="login-footer">
@@ -256,10 +321,17 @@
           <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
           <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
         </svg>
-        <span>Información técnica de uso reservado. Todos los accesos quedan registrados.</span>
+        <span>Información técnica de uso reservado, para planificación y registro interno.</span>
       </div>
     </div>
   </div>
+
+  <footer class="login-credits">
+    <p class="credits-title">Informe técnico · Análisis cartográfico del plan piloto de reordenamiento del transporte público urbano en la ciudad.</p>
+    <p class="credits-sub">Recorrido en territorio: Dirección de Transporte.</p>
+    <p class="credits-sub">Desarrollo web y Análisis de Datos: Martín Castillo.</p>
+    <p class="credits-sub">Cartografía digital: Rodrigo Brizuela (CeMMU).</p>
+  </footer>
 
   <script>
     (function () {
@@ -274,14 +346,23 @@
         pwdInput.type = isPwd ? 'text' : 'password';
       });
 
-      function showErr(msg) {
+      function showErr(msg, isWarn = false) {
         errBox.textContent = msg;
+        errBox.classList.toggle('warn', !!isWarn);
         errBox.classList.add('show');
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('expired') === '1') {
+        showErr('Tu sesión expiró tras 30 minutos sin actividad. Volvé a iniciar sesión.', true);
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState({}, document.title, '/login');
+        }
       }
 
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        errBox.classList.remove('show');
+        errBox.classList.remove('show', 'warn');
         btnSubmit.disabled = true;
         btnSubmit.textContent = 'Verificando credenciales...';
 
@@ -299,15 +380,19 @@
           if (!res.ok) {
             showErr(data.error || 'No se pudo iniciar sesión.');
             btnSubmit.disabled = false;
-            btnSubmit.textContent = 'Ingresar al Visor';
+            btnSubmit.textContent = 'Ingresar';
             pwdInput.select();
             return;
           }
+          try {
+            localStorage.setItem('smu_last_activity', String(Date.now()));
+            localStorage.removeItem('smu_logout_event');
+          } catch (_) {}
           window.location.replace('/');
         } catch (err) {
           showErr('Error de conexión con el servidor local.');
           btnSubmit.disabled = false;
-          btnSubmit.textContent = 'Ingresar al Visor';
+          btnSubmit.textContent = 'Ingresar';
         }
       });
     })();

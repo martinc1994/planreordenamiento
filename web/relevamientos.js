@@ -3,12 +3,12 @@
    Datos reales de circulación (trazo + detención en paradas) y observaciones
    de estado de calzada, infraestructura y congestión.
 
-   Para asociar videos o imágenes reales a un segmento, basta con guardar los
-   archivos dentro de:
-       web/media/<routeKey>/
-   con nombres que contengan el código del segmento (ej: seg_45_53.mp4,
-   seg_36_45.mp4, seg_53_67.jpg, 45-53.mp4). El servidor los detecta y reproduce
-   automáticamente cuando la unidad simulada circula por ese tramo.
+   Reproducción de videos de segmentos (Cloudflare R2 / CDN público o local):
+   - Cada recorrido puede definir `mediaBaseUrl` (ej. bucket público R2) y cada
+     segmento puede declarar `media: [{ kind: 'video', name, url, source }]`
+     (o `videoUrl`).
+   - Adicionalmente, si existen archivos locales en `web/media/<routeKey>/`,
+     el servidor los detecta como respaldo.
    ============================================================================ */
 window.RELEVAMIENTOS = {
   'F-1': {
@@ -17,6 +17,7 @@ window.RELEVAMIENTOS = {
     recorrido: 'Mercofrut-Autopista',
     sector: 6,
     source: 'Relevamiento operativo en territorio (tiempos reales acumulados: circulación + detención en paradas)',
+    mediaBaseUrl: 'https://pub-008d2f9cdea9449f885b0389cde56575.r2.dev/LineaE_Mercofrut',
     totalMinValle: 91,
     totalMinPico: 100,
     notes: 'En horario valle la vuelta completa se relevó en 91 min (rango estimado 90–93 min). En horario pico con alta congestión céntrica se proyectan ~100 min.',
@@ -38,7 +39,15 @@ window.RELEVAMIENTOS = {
         severity: 'crit',
         severityLabel: 'Calzada crítica',
         observations: 'Calles sin cordón cuneta ni veredas, basurales a cielo abierto de gran magnitud, baches y pozos con aguas servidas en todos los tramos.',
-        mediaHints: ['seg_1_11', '1-11', '1_11']
+        mediaHints: ['seg_1_11', '1-11', '1_11'],
+        media: [
+          {
+            kind: 'video',
+            name: 'seg_1_11.mp4.mp4',
+            url: 'https://pub-008d2f9cdea9449f885b0389cde56575.r2.dev/LineaE_Mercofrut/seg_1_11.mp4.mp4',
+            source: 'cloudflare-r2'
+          }
+        ]
       },
       {
         id: '11-20',
@@ -72,7 +81,15 @@ window.RELEVAMIENTOS = {
         severity: 'crit',
         severityLabel: 'Pavimento roto',
         observations: 'Pavimento roto e intersecciones con aguas servidas sobre calle Eugenio Méndez (puntos 25 a 28).',
-        mediaHints: ['seg_20_29', '20-29', '20_29']
+        mediaHints: ['seg_20_29', '20-29', '20_29'],
+        media: [
+          {
+            kind: 'video',
+            name: 'seg_20_29.mp4',
+            url: 'https://pub-008d2f9cdea9449f885b0389cde56575.r2.dev/LineaE_Mercofrut/seg_20_29.mp4',
+            source: 'cloudflare-r2'
+          }
+        ]
       },
       {
         id: '29-36',
@@ -157,7 +174,15 @@ window.RELEVAMIENTOS = {
         severity: 'warn',
         severityLabel: 'Horarios Mercofrut',
         observations: 'Ingreso al predio del Mercofrut (acceso con horarios de apertura y cierre). Traslado no contemplado desde la zona 49–64 hacia el centro.',
-        mediaHints: ['seg_67_77', '67-77', '67_77']
+        mediaHints: ['seg_67_77', '67-77', '67_77'],
+        media: [
+          {
+            kind: 'video',
+            name: 'seg_67_77.mp4',
+            url: 'https://pub-008d2f9cdea9449f885b0389cde56575.r2.dev/LineaE_Mercofrut/seg_67_77.mp4',
+            source: 'cloudflare-r2'
+          }
+        ]
       },
       {
         id: '77-1',

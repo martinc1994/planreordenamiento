@@ -26,7 +26,7 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse, unquote
+from urllib.parse import urlparse, unquote, parse_qs
 
 ROOT_DIR = Path(__file__).resolve().parent
 WEB_DIR = ROOT_DIR / "web"
@@ -36,7 +36,8 @@ AUDIT_FILE = ROOT_DIR / "auth_audit.jsonl"
 
 DEFAULT_PORT = int(os.environ.get("PORT", "4000"))
 SESSION_COOKIE = "smu_session"
-SESSION_TTL_SECONDS = 12 * 3600  # 12 horas
+IDLE_TIMEOUT_MINUTES = 30
+SESSION_TTL_SECONDS = IDLE_TIMEOUT_MINUTES * 60  # 30 minutos de inactividad (1800s)
 PBKDF2_ITERS = 200_000
 VALID_ROLES = {"admin", "invitado"}
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9._-]{3,32}$")
@@ -45,6 +46,8 @@ AR_TZ = timezone(timedelta(hours=-3))
 
 _STORE_LOCK = threading.RLock()
 _REVOKED_JTIS: set[str] = set()
+_EXPIRED_LOGGED_JTIS: set[str] = set()
+_SESSION_LAST_SEEN: dict[str, float] = {}
 _LOGIN_ATTEMPTS: dict[str, list[float]] = {}
 MAX_LOGIN_ATTEMPTS = 8
 LOGIN_WINDOW_SECONDS = 300
@@ -98,6 +101,7 @@ def _default_users() -> dict:
                 "active": True,
                 "password_hash": hash_password("smu2026."),
                 "session_version": 1,
+                "idle_timeout_minutes": IDLE_TIMEOUT_MINUTES,
                 "created_at": now,
                 "last_login": None,
             },
@@ -108,11 +112,24 @@ def _default_users() -> dict:
                 "active": True,
                 "password_hash": hash_password("InvitSMU26."),
                 "session_version": 1,
+                "idle_timeout_minutes": IDLE_TIMEOUT_MINUTES,
                 "created_at": now,
                 "last_login": None,
             },
         }
     }
+
+
+def _user_idle_timeout_minutes(user: dict) -> int:
+    try:
+        mins = int(user.get("idle_timeout_minutes", IDLE_TIMEOUT_MINUTES))
+        return mins if mins > 0 else IDLE_TIMEOUT_MINUTES
+    except (TypeError, ValueError):
+        return IDLE_TIMEOUT_MINUTES
+
+
+def _user_idle_timeout_seconds(user: dict) -> int:
+    return _user_idle_timeout_minutes(user) * 60
 
 
 def load_users_db() -> dict:
@@ -125,6 +142,14 @@ def load_users_db() -> dict:
             db = json.loads(USERS_FILE.read_text(encoding="utf-8"))
             if "users" not in db or not isinstance(db["users"], dict):
                 raise ValueError("Invalid users.json structure")
+            changed = False
+            for u in db["users"].values():
+                if isinstance(u, dict) and u.get("idle_timeout_minutes") != IDLE_TIMEOUT_MINUTES:
+                    if "idle_timeout_minutes" not in u:
+                        u["idle_timeout_minutes"] = IDLE_TIMEOUT_MINUTES
+                        changed = True
+            if changed:
+                save_users_db(db)
             return db
         except Exception:
             db = _default_users()
@@ -180,43 +205,122 @@ def _b64u_decode(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + pad)
 
 
-def create_session_token(user: dict) -> str:
-    payload = {
-        "u": user["username"],
-        "r": user["role"],
-        "v": user.get("session_version", 1),
-        "jti": secrets.token_hex(12),
-        "exp": int(time.time()) + SESSION_TTL_SECONDS,
-    }
+def _sign_payload(payload: dict) -> str:
     body = _b64u_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
     sig = _b64u_encode(hmac.new(SECRET_KEY, body.encode("ascii"), hashlib.sha256).digest())
     return f"{body}.{sig}"
 
 
-def verify_session_token(token: str) -> tuple[dict | None, dict | None]:
+def _decode_signed_payload(token: str) -> dict | None:
     if not token or "." not in token:
-        return None, None
+        return None
     try:
         body, sig = token.split(".", 1)
         expected_sig = _b64u_encode(
             hmac.new(SECRET_KEY, body.encode("ascii"), hashlib.sha256).digest()
         )
         if not hmac.compare_digest(sig, expected_sig):
-            return None, None
+            return None
         payload = json.loads(_b64u_decode(body).decode("utf-8"))
-        if int(payload.get("exp", 0)) < int(time.time()):
-            return None, None
-        if payload.get("jti") in _REVOKED_JTIS:
-            return None, None
+        return payload if isinstance(payload, dict) else None
+    except Exception:
+        return None
+
+
+def _build_session_cookie(token: str, max_age: int) -> str:
+    return (
+        f"{SESSION_COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; "
+        f"Max-Age={max_age}"
+    )
+
+
+def _clear_session_cookie() -> str:
+    return f"{SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"
+
+
+def create_session_token(user: dict) -> tuple[str, int]:
+    now = time.time()
+    now_i = int(now)
+    timeout_sec = _user_idle_timeout_seconds(user)
+    jti = secrets.token_hex(12)
+    with _STORE_LOCK:
+        _SESSION_LAST_SEEN[jti] = now
+    payload = {
+        "u": user["username"],
+        "r": user["role"],
+        "v": user.get("session_version", 1),
+        "jti": jti,
+        "iat": now_i,
+        "la": now_i,
+        "exp": now_i + timeout_sec,
+    }
+    return _sign_payload(payload), timeout_sec
+
+
+def verify_session_token(
+    token: str,
+    ip: str = "",
+    touch: bool = True,
+) -> tuple[dict | None, dict | None, bool]:
+    payload = _decode_signed_payload(token)
+    if not payload:
+        return None, None, False
+    try:
+        jti = str(payload.get("jti", ""))
+        if not jti:
+            return None, None, False
+        with _STORE_LOCK:
+            if jti in _REVOKED_JTIS:
+                return None, None, False
+
         db = load_users_db()
         user = db["users"].get(payload.get("u", ""))
         if not user or not user.get("active", False):
-            return None, None
+            return None, None, False
         if int(user.get("session_version", 1)) != int(payload.get("v", -1)):
-            return None, None
-        return user, payload
+            return None, None, False
+
+        timeout_sec = _user_idle_timeout_seconds(user)
+        la_raw = payload.get("la")
+        if la_raw is None:
+            # Invalida tokens antiguos que no tenían control de inactividad
+            with _STORE_LOCK:
+                _REVOKED_JTIS.add(jti)
+            return None, None, True
+
+        now = time.time()
+        should_log_expired = False
+        with _STORE_LOCK:
+            last_seen = _SESSION_LAST_SEEN.get(jti, float(la_raw))
+            idle_elapsed = now - last_seen
+            token_expired = int(payload.get("exp", 0)) <= int(now)
+            if idle_elapsed > timeout_sec or token_expired:
+                _REVOKED_JTIS.add(jti)
+                _SESSION_LAST_SEEN.pop(jti, None)
+                if jti not in _EXPIRED_LOGGED_JTIS:
+                    _EXPIRED_LOGGED_JTIS.add(jti)
+                    should_log_expired = True
+            else:
+                if touch:
+                    _SESSION_LAST_SEEN[jti] = now
+                    payload["la"] = int(now)
+                    payload["exp"] = int(now) + timeout_sec
+
+        if should_log_expired:
+            log_audit(
+                "session_expired",
+                user["username"],
+                ip or "-",
+                f"Inactividad > {timeout_sec // 60} min",
+            )
+            return None, None, True
+
+        if jti in _REVOKED_JTIS:
+            return None, None, True
+
+        return user, payload, False
     except Exception:
-        return None, None
+        return None, None, False
 
 
 def _is_rate_limited(ip: str) -> bool:
@@ -246,6 +350,7 @@ def _public_user(u: dict) -> dict:
         "name": u.get("name", u["username"]),
         "role": u.get("role", "invitado"),
         "active": bool(u.get("active", True)),
+        "idle_timeout_minutes": _user_idle_timeout_minutes(u),
         "created_at": u.get("created_at"),
         "last_login": u.get("last_login"),
     }
@@ -271,19 +376,41 @@ class SMUHandler(BaseHTTPRequestHandler):
             return fwd.split(",")[0].strip()
         return self.client_address[0]
 
-    def _get_session(self) -> tuple[dict | None, dict | None]:
+    def _extract_session_cookie(self) -> str | None:
         raw_cookie = self.headers.get("Cookie", "")
         if not raw_cookie:
-            return None, None
+            return None
         cookie = SimpleCookie()
         try:
             cookie.load(raw_cookie)
         except Exception:
-            return None, None
+            return None
         morsel = cookie.get(SESSION_COOKIE)
-        if not morsel:
+        if not morsel or not morsel.value:
+            return None
+        return morsel.value
+
+    def _get_session(self, touch: bool = True) -> tuple[dict | None, dict | None]:
+        raw_token = self._extract_session_cookie()
+        if not raw_token:
             return None, None
-        return verify_session_token(morsel.value)
+        prev_payload = _decode_signed_payload(raw_token)
+        prev_la = int(prev_payload.get("la", 0)) if prev_payload else 0
+        user, payload, was_expired = verify_session_token(
+            raw_token,
+            ip=self._client_ip(),
+            touch=touch,
+        )
+        if not user:
+            self._session_expired = was_expired
+            self._cookie_header = _clear_session_cookie()
+            return None, None
+        if touch and payload:
+            timeout_sec = _user_idle_timeout_seconds(user)
+            if int(payload.get("la", 0)) > prev_la:
+                refreshed_token = _sign_payload(payload)
+                self._cookie_header = _build_session_cookie(refreshed_token, timeout_sec)
+        return user, payload
 
     def _read_json_body(self) -> dict | None:
         try:
@@ -299,13 +426,22 @@ class SMUHandler(BaseHTTPRequestHandler):
         except Exception:
             return None
 
-    def _send_security_headers(self, no_store: bool = True) -> None:
+    def _send_security_headers(
+        self,
+        no_store: bool = True,
+        emit_session_cookie: bool = True,
+    ) -> None:
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Referrer-Policy", "no-referrer")
         if no_store:
             self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
             self.send_header("Pragma", "no-cache")
+        if emit_session_cookie:
+            cookie_hdr = getattr(self, "_cookie_header", None)
+            if cookie_hdr:
+                self.send_header("Set-Cookie", cookie_hdr)
+                self._cookie_header = None
 
     def _send_json(
         self,
@@ -314,10 +450,16 @@ class SMUHandler(BaseHTTPRequestHandler):
         extra_headers: list[tuple[str, str]] | None = None,
     ) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        has_explicit_cookie = any(
+            k.lower() == "set-cookie" for k, _ in (extra_headers or [])
+        )
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self._send_security_headers(no_store=True)
+        self._send_security_headers(
+            no_store=True,
+            emit_session_cookie=not has_explicit_cookie,
+        )
         if extra_headers:
             for k, v in extra_headers:
                 self.send_header(k, v)
@@ -411,11 +553,23 @@ class SMUHandler(BaseHTTPRequestHandler):
 
         # API: sesión actual
         if path == "/api/me":
-            user, _ = self._get_session()
+            user, _ = self._get_session(touch=True)
             if not user:
-                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "No autenticado"})
+                self._send_json(
+                    HTTPStatus.UNAUTHORIZED,
+                    {
+                        "error": "No autenticado",
+                        "expired": bool(getattr(self, "_session_expired", False)),
+                    },
+                )
                 return
-            self._send_json(HTTPStatus.OK, {"user": _public_user(user)})
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "user": _public_user(user),
+                    "idle_timeout_seconds": _user_idle_timeout_seconds(user),
+                },
+            )
             return
 
         # API: listar usuarios y auditoría (solo admin)
@@ -473,7 +627,7 @@ class SMUHandler(BaseHTTPRequestHandler):
 
         # Página de login pública
         if path in ("/login", "/login.html"):
-            user, _ = self._get_session()
+            user, _ = self._get_session(touch=False)
             if user:
                 self._send_redirect("/")
                 return
@@ -500,19 +654,31 @@ class SMUHandler(BaseHTTPRequestHandler):
             return
 
         # Todo lo demás requiere sesión autenticada
-        user, _ = self._get_session()
+        user, _ = self._get_session(touch=True)
         if not user:
-            if path in ("/", "/index.html"):
-                self._send_redirect("/login")
+            if path in ("/", "/index.html", "/visor", "/visor.html"):
+                login_url = (
+                    "/login?expired=1"
+                    if getattr(self, "_session_expired", False)
+                    else "/login"
+                )
+                self._send_redirect(login_url)
                 return
             self._send_json(
                 HTTPStatus.UNAUTHORIZED,
-                {"error": "Autenticación requerida para acceder a este recurso"},
+                {
+                    "error": "Autenticación requerida para acceder a este recurso",
+                    "expired": bool(getattr(self, "_session_expired", False)),
+                },
             )
             return
 
         if path in ("/", "/index.html"):
             self._serve_file(WEB_DIR / "index.html", no_store=True)
+            return
+
+        if path in ("/visor", "/visor.html"):
+            self._serve_file(WEB_DIR / "visor.html", no_store=True)
             return
 
         target = self._safe_web_path(path)
@@ -571,26 +737,71 @@ class SMUHandler(BaseHTTPRequestHandler):
                 save_users_db(db)
                 user = db["users"][username]
 
-            token = create_session_token(user)
-            cookie_val = (
-                f"{SESSION_COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; "
-                f"Max-Age={SESSION_TTL_SECONDS}"
-            )
+            token, timeout_sec = create_session_token(user)
+            cookie_val = _build_session_cookie(token, timeout_sec)
             log_audit("login_ok", username, ip, f"Rol: {user['role']}")
             self._send_json(
                 HTTPStatus.OK,
-                {"ok": True, "user": _public_user(user)},
+                {
+                    "ok": True,
+                    "user": _public_user(user),
+                    "idle_timeout_seconds": timeout_sec,
+                },
                 extra_headers=[("Set-Cookie", cookie_val)],
             )
             return
 
+        if path == "/api/session/ping":
+            user, _ = self._get_session(touch=True)
+            if not user:
+                self._send_json(
+                    HTTPStatus.UNAUTHORIZED,
+                    {
+                        "error": "Sesión expirada por inactividad",
+                        "expired": True,
+                    },
+                )
+                return
+            timeout_sec = _user_idle_timeout_seconds(user)
+            self._send_json(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "idle_timeout_seconds": timeout_sec,
+                },
+            )
+            return
+
         if path == "/api/logout":
-            user, payload = self._get_session()
-            if payload and payload.get("jti"):
-                _REVOKED_JTIS.add(payload["jti"])
-            if user:
-                log_audit("logout", user["username"], ip, "Cierre de sesión")
-            clear_cookie = f"{SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0"
+            is_idle = parse_qs(parsed.query).get("reason", [""])[0] == "idle"
+            raw_token = self._extract_session_cookie()
+            payload = _decode_signed_payload(raw_token) if raw_token else None
+            if payload:
+                jti = str(payload.get("jti", ""))
+                uname = str(payload.get("u", "")) or "-"
+                should_log_idle = False
+                should_log_manual = False
+                with _STORE_LOCK:
+                    was_already_revoked = jti in _REVOKED_JTIS if jti else False
+                    if jti:
+                        _REVOKED_JTIS.add(jti)
+                        _SESSION_LAST_SEEN.pop(jti, None)
+                    if is_idle:
+                        if jti and jti not in _EXPIRED_LOGGED_JTIS:
+                            _EXPIRED_LOGGED_JTIS.add(jti)
+                            should_log_idle = True
+                    elif not was_already_revoked and uname != "-":
+                        should_log_manual = True
+                if should_log_idle:
+                    log_audit(
+                        "session_expired",
+                        uname,
+                        ip,
+                        f"Inactividad > {IDLE_TIMEOUT_MINUTES} min",
+                    )
+                elif should_log_manual:
+                    log_audit("logout", uname, ip, "Cierre de sesión")
+            clear_cookie = _clear_session_cookie()
             self._send_json(
                 HTTPStatus.OK,
                 {"ok": True},
@@ -645,6 +856,7 @@ class SMUHandler(BaseHTTPRequestHandler):
                     "active": True,
                     "password_hash": hash_password(password),
                     "session_version": 1,
+                    "idle_timeout_minutes": IDLE_TIMEOUT_MINUTES,
                     "created_at": _now_iso(),
                     "last_login": None,
                 }

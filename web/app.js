@@ -20,35 +20,147 @@
   const secs = D.sectores.features.slice().sort((a, b) => secNum(a) - secNum(b));
   const S5 = D.stats[5], S6 = D.stats[6];
   const LETTER = 'ABCDEFG';
+  const short = s => s.replace('Linea ', 'L');
 
-  /* ---------- HERO KPIs ---------- */
-  const totTrx = 2637500;
-  $('#heroKpis').innerHTML = [
-    ['7', 'Sectores en que se divide la ciudad'],
-    [int(totTrx), 'Transacciones mensuales analizadas']
-  ].map(k => `<div class="kpi reveal"><b>${k[0]}</b><span>${k[1]}</span></div>`).join('');
+  // Unidades óptimas para frecuencias según plan (frecuencias ideales)
+  const UNIDADES_OPTIMAS = {
+    'E-1': 9, // Manantial Sur
+    'E-2': 9, // San Alberto
+    'E-3': 7, // B° Terán (no contemplado en flota prioritaria)
+    'E-4': 7, // 11 de Marzo
+    'F-1': 9, // Mercofrut Autopista
+    'F-2': 8, // Villa Amalia / San Cayetano
+    'F-3': 9  // Villa Angelina
+  };
 
-  /* ---------- Tabla de sectores ---------- */
-  const maxTrx = Math.max(...secs.map(f => f.properties.TRX_MES));
-  $('#tblSectores').innerHTML = `<thead><tr><th>Sector</th><th>Línea</th><th>Superficie (km²)</th><th>Transacciones/mes</th><th>Tarjetas/mes</th><th>Trx por km²</th></tr></thead><tbody>` +
-    secs.map(f => {
-      const n = secNum(f), a = featArea(f), p = f.properties, hl = n === 5 || n === 6;
-      return `<tr class="${hl ? 'hl' : ''}"><td>Sector ${n}${hl ? ' <span class="tag ' + (n === 5 ? 'e' : 'f') + '">piloto</span>' : ''}</td><td>${LETTER[n - 1]}</td><td>${fmt(a, 1)}</td><td>${int(p.TRX_MES)}</td><td>${int(p.TARJ_MES)}</td><td>${int(p.TRX_MES / a)}</td></tr>`;
-    }).join('') + '</tbody>';
-  $('#chartSectores').innerHTML = '<div class="chart-title">Transacciones mensuales por sector</div>' +
-    secs.map(f => {
-      const n = secNum(f), v = f.properties.TRX_MES;
-      return `<div class="bar-row ${n === 5 || n === 6 ? 'hl' : ''}"><span>Sector ${n} · Línea ${LETTER[n - 1]}</span><div class="track"><div class="fill" data-w="${v / maxTrx * 100}"></div></div><span class="v">${int(v)}</span></div>`;
-    }).join('');
+  /* ---------- HERO KPIs & TABLAS DE SECTORES (INDEX) ---------- */
+  if ($('#heroKpis')) {
+    const totTrx = 2637500;
+    $('#heroKpis').innerHTML = [
+      ['7', 'Sectores en que se divide la ciudad'],
+      [int(totTrx), 'Transacciones mensuales analizadas']
+    ].map(k => `<div class="kpi reveal"><b>${k[0]}</b><span>${k[1]}</span></div>`).join('');
+  }
 
-  /* ---------- MAPA ---------- */
-  const map = L.map('map', { zoomControl: true, preferCanvas: false });
+  if ($('#tblSectores') && $('#chartSectores')) {
+    const maxTrx = Math.max(...secs.map(f => f.properties.TRX_MES));
+    $('#tblSectores').innerHTML = `<thead><tr><th>Sector</th><th>Línea</th><th>Superficie (km²)</th><th>Transacciones/mes</th><th>Tarjetas/mes</th><th>Trx por km²</th></tr></thead><tbody>` +
+      secs.map(f => {
+        const n = secNum(f), a = featArea(f), p = f.properties, hl = n === 5 || n === 6;
+        return `<tr class="${hl ? 'hl' : ''}"><td>Sector ${n}${hl ? ' <span class="tag ' + (n === 5 ? 'e' : 'f') + '">piloto</span>' : ''}</td><td>${LETTER[n - 1]}</td><td>${fmt(a, 1)}</td><td>${int(p.TRX_MES)}</td><td>${int(p.TARJ_MES)}</td><td>${int(p.TRX_MES / a)}</td></tr>`;
+      }).join('') + '</tbody>';
+    $('#chartSectores').innerHTML = '<div class="chart-title">Transacciones mensuales por sector</div>' +
+      secs.map(f => {
+        const n = secNum(f), v = f.properties.TRX_MES;
+        return `<div class="bar-row ${n === 5 || n === 6 ? 'hl' : ''}"><span>Sector ${n} · Línea ${LETTER[n - 1]}</span><div class="track"><div class="fill" data-w="${v / maxTrx * 100}"></div></div><span class="v">${int(v)}</span></div>`;
+      }).join('');
+  }
+
+  /* ---------- Comparativa, Tablas, Conclusiones y Animaciones (INDEX) ---------- */
+  if ($('#compare')) {
+    const mk = (S, cls, letter) => {
+      const m = S.metod, pct = m.propuesta / m.actual * 100, red = 100 - pct;
+      const trx = letter === 'E' ? 242043 : 265705;
+      return `<article class="cmp reveal">
+        <header><h3>${S.nombre}</h3><span class="tag ${cls}">Línea ${letter}</span></header>
+        <div class="big"><div><small>Reducción de km</small><b>−${fmt(red)}<span>%</span></b></div><div><small>Propuesta / actual</small><b>${fmt(pct)}<span>%</span></b></div></div>
+        <div class="dual">
+          <div class="lbl"><span>Red actual</span><b>${fmt(m.actual, 2)} km</b></div><div class="track"><div class="fill a" data-w="100"></div></div>
+          <div class="lbl"><span>Red propuesta</span><b>${fmt(m.propuesta, 2)} km</b></div><div class="track"><div class="fill ${cls === 'e' ? 'pe' : 'pf'}" data-w="${pct}"></div></div>
+        </div>
+        <div class="mini">
+          <div><b>${fmt(m.actual - m.propuesta, 2)} km</b><small>menos kilómetros de red</small></div>
+          <div><b>${S.recorridos.length}</b><small>recorridos propuestos</small></div>
+          <div><b>${int(trx)}</b><small>transacciones/mes · ${fmt(S.area_km2, 1)} km²</small></div>
+        </div>
+      </article>`;
+    };
+    $('#compare').innerHTML = mk(S5, 'e', 'E') + mk(S6, 'f', 'F');
+  }
+  if ($('#bufTxt')) $('#bufTxt').textContent = D.buffer;
+
+  if ($('#tblProp')) {
+    $('#tblProp').innerHTML = '<thead><tr><th>Sector</th><th>Línea</th><th>Recorrido</th><th>Longitud (km)</th><th>Unidades Requeridas (flota)</th></tr></thead><tbody>' +
+      [[5, S5], [6, S6]].map(([n, S]) => {
+        let totUnidades = 0;
+        const rows = S.recorridos.map((r, i) => {
+          const feat = D.propuesta.features.find(f => f.properties.sector === n && f.properties.Recorrido === r.Recorrido);
+          const fid = feat ? feat.properties.fid : (i + 1);
+          const un = UNIDADES_OPTIMAS[(n === 5 ? 'E' : 'F') + '-' + fid];
+          if (un) totUnidades += un;
+          return `<tr><td>${i === 0 ? 'Sector ' + n : ''}</td><td><span class="tag ${n === 5 ? 'e' : 'f'}">${r.Linea}</span></td><td>${r.Recorrido}</td><td>${fmt(r.Longitud, 2)}</td><td><b>${un !== undefined && un > 0 ? un + ' unidades' : '—'}</b></td></tr>`;
+        }).join('');
+        const totKm = S.recorridos.reduce((a, r) => a + r.Longitud, 0);
+        return rows + `<tr class="hl"><td colspan="3"><b>Total Línea ${n === 5 ? 'E' : 'F'}</b></td><td><b>${fmt(totKm, 2)}</b></td><td><b>${totUnidades} unidades</b></td></tr>`;
+      }).join('') + '</tbody>';
+  }
+
+  if ($('#tblL5') && $('#tblL6')) {
+    const lt = (S, id, n) => {
+      const main = S.metod.lineas.map(x => 'Linea ' + x);
+      $(id).innerHTML = `<caption>Sector ${n}</caption><thead><tr><th>Línea actual</th><th>km dentro</th><th></th></tr></thead><tbody>` +
+        Object.entries(S.lineas_km).map(([k, v]) => `<tr class="${main.includes(k) ? 'hl' : ''}"><td>${short(k)}</td><td>${fmt(v, 2)}</td><td>${main.includes(k) ? '<span class="tag l">principal</span>' : ''}</td></tr>`).join('') + '</tbody>';
+    };
+    lt(S5, '#tblL5', 5); lt(S6, '#tblL6', 6);
+  }
+
+  if ($('#concl')) {
+    const r5 = (1 - S5.metod.propuesta / S5.metod.actual) * 100, r6 = (1 - S6.metod.propuesta / S6.metod.actual) * 100;
+    const ahorro = ((S5.metod.actual - S5.metod.propuesta) + (S6.metod.actual - S6.metod.propuesta));
+    const base = S5.metod.actual + S6.metod.actual;
+    $('#concl').innerHTML = `
+      <div class="cc reveal"><h3>Sector 5 · Línea E</h3><ul>
+        <li>La red propuesta (${fmt(S5.metod.propuesta, 2)} km) equivale al <b>${fmt(100 - r5)}%</b> de la actual (${fmt(S5.metod.actual, 2)} km): <b>−${fmt(r5)}%</b>.</li>
+        <li>Hoy lo cubren con ramales puntuales las líneas <b>L6, L17 y L11</b>.</li>
+        <li>Cobertura territorial a ≤350 m: el <b>98,4%</b> del sector cuenta con servicio accesible a pie, representando las parcelas sin cobertura sólo una minoría del <b>1,6%</b> (0,18 km²) concentrada en límites periféricos.</li></ul></div>
+      <div class="cc reveal"><h3>Sector 6 · Línea F</h3><ul>
+        <li>La red propuesta (${fmt(S6.metod.propuesta, 2)} km) equivale al <b>${fmt(100 - r6)}%</b> de la actual (${fmt(S6.metod.actual, 2)} km): <b>−${fmt(r6)}%</b>.</li>
+        <li>Hoy lo cubren con ramales puntuales las líneas <b>L6, L11, L4, L8, L1 y L10</b>: seis líneas contra un único servicio unificado.</li>
+        <li>Cobertura territorial a ≤350 m: el <b>71,8%</b> del sector dispone de servicio directo. Las áreas sin cobertura representan el <b>28,2%</b> restante y corresponden en su gran mayoría a zonas no residenciales (tierras periurbanas y márgenes ribereños) que incluso el sistema actual no cubre.</li></ul></div>
+      <div class="cc wide reveal"><h3>Lectura conjunta del piloto</h3><ul>
+        <li>Entre ambos sectores se pasaría de <b>${fmt(base, 2)} km</b> a <b>${fmt(S5.metod.propuesta + S6.metod.propuesta, 2)} km</b> de red: <b>−${fmt(ahorro, 2)} km (${fmt(ahorro / base * 100)}%)</b>.</li>
+        <li>El Sector 5 reduce más (${fmt(r5)}%) que el Sector 6 (${fmt(r6)}%): el 6 tiene mayor superficie y una red actual más extensa por sumarse varias líneas.</li>
+        <li>El análisis objetivo de cobertura a 350 metros confirma una cobertura casi total en el tejido residencial urbano, asegurando un servicio de proximidad directo y eficiente.</li></ul></div>`;
+  }
+
+  document.querySelectorAll('.m-tab').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.m-tab').forEach(t => t.classList.remove('on'));
+      b.classList.add('on');
+      const s = b.dataset.sec;
+      document.querySelectorAll('.model-panel').forEach(p => p.classList.remove('on'));
+      const target = $('#modelSec' + s);
+      if (target) target.classList.add('on');
+    });
+  });
+
+  if (typeof IntersectionObserver !== 'undefined') {
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      if (!e.isIntersecting) return;
+      e.target.classList.add('in');
+      e.target.querySelectorAll('[data-w]').forEach(f => f.style.width = f.dataset.w + '%');
+      if (e.target.dataset.w) e.target.style.width = e.target.dataset.w + '%';
+      io.unobserve(e.target);
+    }), { threshold: .15 });
+    document.querySelectorAll('.reveal,.chart,.bar-row .fill').forEach(el => io.observe(el));
+    document.querySelectorAll('.chart').forEach(c => { const o = new IntersectionObserver(es => { if (es[0].isIntersecting) { c.querySelectorAll('[data-w]').forEach(f => f.style.width = f.dataset.w + '%'); o.disconnect(); } }, { threshold: .2 }); o.observe(c); });
+    document.querySelectorAll('.sec h2, .sec .sub, .roadmap, .impact, .card, .step, .comp-table-card, .model-intro').forEach(el => { el.classList.add('reveal'); io.observe(el); });
+  }
+
+  /* ---------- MAPA & SIMULACIÓN (VISOR) ---------- */
+  const hasMapWorkspace = Boolean($('#map') && typeof L !== 'undefined');
+  let map = null;
+  if (!hasMapWorkspace) {
+    window.startSimulationForRoute = function (routeKey) {
+      window.location.href = `/visor?mode=sim&route=${encodeURIComponent(routeKey || '')}`;
+    };
+  }
+  if (hasMapWorkspace) {
+  map = L.map('map', { zoomControl: true, preferCanvas: false });
   const light = L.layerGroup([
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles © Esri', maxZoom: 16, maxNativeZoom: 16 }),
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, maxNativeZoom: 16 })
   ]).addTo(map);
-  const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 });
-  L.control.layers({ 'Claro': light, 'Calles (OSM)': osm }, null, { position: 'topright', collapsed: true }).addTo(map);
   ['sectores', 'actuales', 'afectados', 'cobertura', 'propuesta', 'highlight'].forEach((p, i) => { map.createPane(p); map.getPane(p).style.zIndex = 400 + i * 10; });
 
   const LINE_PAL = { 'Linea 1': '#b45309', 'Linea 3': '#7c3aed', 'Linea 4': '#0891b2', 'Linea 5': '#ea580c', 'Linea 6': '#be185d', 'Linea 7': '#15803d', 'Linea 8': '#1d4ed8', 'Linea 9': '#9333ea', 'Linea 10': '#a16207', 'Linea 11': '#0f766e', 'Linea 12': '#b91c1c', 'Linea 17': '#4d7c0f', 'Linea 18': '#c026d3', 'Linea 19': '#047857' };
@@ -66,7 +178,6 @@
     info.innerHTML = DEFAULT_TIP;
     activeInfoLayer = null;
   };
-  const short = s => s.replace('Linea ', 'L');
 
   // ---------- SECTORES: GESTIÓN DIFERENCIADA (SECTORES 1 A 7) ----------
   const SEC_PALETTE = {
@@ -312,17 +423,6 @@
     }
   });
 
-  // Unidades óptimas para frecuencias según plan (frecuencias ideales)
-  const UNIDADES_OPTIMAS = {
-    'E-1': 9, // Manantial Sur
-    'E-2': 9, // San Alberto
-    'E-3': 7, // B° Terán (no contemplado en flota prioritaria)
-    'E-4': 7, // 11 de Marzo
-    'F-1': 9, // Mercofrut Autopista
-    'F-2': 8, // Villa Amalia / San Cayetano
-    'F-3': 9  // Villa Angelina
-  };
-
   // ---------- RAMALES PROPUESTOS: GESTIÓN INDIVIDUAL ----------
   const lPropHighlights = L.layerGroup().addTo(map);
   const activeProposedLayers = new Map(); // key ('E-1', 'E-2', etc.) -> { grp, casing, lineLayer, feat, key }
@@ -374,37 +474,6 @@
   let stopsManualOverrideE = true;
   let stopsManualOverrideF = true;
   let isSimActive = false;
-
-  const ParadasControl = L.Control.extend({
-    options: { position: 'topleft' },
-    onAdd() {
-      const b = L.DomUtil.create('button', 'paradas-toggle on');
-      b.type = 'button';
-      b.id = 'paradasToggle';
-      b.innerHTML = '<span class="pdot"></span><span class="ptxt">🚏 Paradas reales</span>';
-      b.title = 'Mostrar u ocultar las paradas reales activas (Línea E y Línea F)';
-      L.DomEvent.disableClickPropagation(b);
-      b.addEventListener('click', () => {
-        if (activeStopRamals.size > 0) {
-          stopsManualOverrideE = true;
-          stopsManualOverrideF = true;
-          activeStopRamals.clear();
-        } else {
-          const activeAnyE = LINEA_E_ROUTES.some(r => activeProposedLayers.has(r.key));
-          const activeAnyF = LINEA_F_ROUTES.some(r => activeProposedLayers.has(r.key));
-          if (activeAnyE) { stopsManualOverrideE = false; syncLineStopsWithActiveRoutes('E', true); }
-          if (activeAnyF) { stopsManualOverrideF = false; syncLineStopsWithActiveRoutes('F', true); }
-          if (!activeAnyE && !activeAnyF) {
-            stopsManualOverrideE = false;
-            syncLineStopsWithActiveRoutes('E', true);
-          }
-        }
-        updateMapStops();
-      });
-      return b;
-    }
-  });
-  const paradasBtn = new ParadasControl().addTo(map).getContainer();
 
   function syncLineStopsWithActiveRoutes(linea, forceEnable = false) {
     const routes = linea === 'F' ? LINEA_F_ROUTES : LINEA_E_ROUTES;
@@ -503,20 +572,6 @@
   function syncStopsLayerUI(countE, countF) {
     syncSingleLineStopsUI('E', '#L-paradas-e', '#paradasESubtxt', '#stopsRamalList', countE);
     syncSingleLineStopsUI('F', '#L-paradas-f', '#paradasFSubtxt', '#stopsFRamalList', countF);
-
-    const totalRendered = countE + countF;
-    if (paradasBtn) {
-      const anyActiveProp = ALL_REAL_STOP_ROUTES.some(r => activeProposedLayers.has(r.key));
-      paradasBtn.style.display = (isSimActive || (activeStopRamals.size === 0 && !anyActiveProp)) ? 'none' : '';
-      paradasBtn.classList.toggle('on', activeStopRamals.size > 0);
-      const txtSpan = paradasBtn.querySelector('.ptxt');
-      if (txtSpan) {
-        const activeLines = [countE > 0 ? 'E' : null, countF > 0 ? 'F' : null].filter(Boolean).join('+');
-        txtSpan.textContent = activeStopRamals.size > 0
-          ? `🚏 Paradas L${activeLines} (${totalRendered}): activadas`
-          : '🚏 Paradas reales: desactivadas';
-      }
-    }
   }
 
   function updateMapStops() {
@@ -1200,91 +1255,6 @@
   map.fitBounds(b56(), { padding: [30, 30] });
   setInfo('<b>Tip:</b> tocá una línea o un sector para ver sus datos.');
 
-  /* ---------- Comparativa ---------- */
-  const mk = (S, cls, letter) => {
-    const m = S.metod, pct = m.propuesta / m.actual * 100, red = 100 - pct;
-    const trx = letter === 'E' ? 242043 : 265705;
-    return `<article class="cmp reveal">
-      <header><h3>${S.nombre}</h3><span class="tag ${cls}">Línea ${letter}</span></header>
-      <div class="big"><div><small>Reducción de km</small><b>−${fmt(red)}<span>%</span></b></div><div><small>Propuesta / actual</small><b>${fmt(pct)}<span>%</span></b></div></div>
-      <div class="dual">
-        <div class="lbl"><span>Red actual</span><b>${fmt(m.actual, 2)} km</b></div><div class="track"><div class="fill a" data-w="100"></div></div>
-        <div class="lbl"><span>Red propuesta</span><b>${fmt(m.propuesta, 2)} km</b></div><div class="track"><div class="fill ${cls === 'e' ? 'pe' : 'pf'}" data-w="${pct}"></div></div>
-      </div>
-      <div class="mini">
-        <div><b>${fmt(m.actual - m.propuesta, 2)} km</b><small>menos kilómetros de red</small></div>
-        <div><b>${S.recorridos.length}</b><small>recorridos propuestos</small></div>
-        <div><b>${int(trx)}</b><small>transacciones/mes · ${fmt(S.area_km2, 1)} km²</small></div>
-      </div>
-    </article>`;
-  };
-  $('#compare').innerHTML = mk(S5, 'e', 'E') + mk(S6, 'f', 'F');
-  $('#bufTxt').textContent = D.buffer;
-
-  $('#tblProp').innerHTML = '<thead><tr><th>Sector</th><th>Línea</th><th>Recorrido</th><th>Longitud (km)</th><th>Unidades Requeridas (flota)</th></tr></thead><tbody>' +
-    [[5, S5], [6, S6]].map(([n, S]) => {
-      let totUnidades = 0;
-      const rows = S.recorridos.map((r, i) => {
-        // Encontrar fid correspondiente
-        const feat = D.propuesta.features.find(f => f.properties.sector === n && f.properties.Recorrido === r.Recorrido);
-        const fid = feat ? feat.properties.fid : (i + 1);
-        const un = UNIDADES_OPTIMAS[(n === 5 ? 'E' : 'F') + '-' + fid];
-        if (un) totUnidades += un;
-        return `<tr><td>${i === 0 ? 'Sector ' + n : ''}</td><td><span class="tag ${n === 5 ? 'e' : 'f'}">${r.Linea}</span></td><td>${r.Recorrido}</td><td>${fmt(r.Longitud, 2)}</td><td><b>${un !== undefined && un > 0 ? un + ' unidades' : '—'}</b></td></tr>`;
-      }).join('');
-      const totKm = S.recorridos.reduce((a, r) => a + r.Longitud, 0);
-      return rows + `<tr class="hl"><td colspan="3"><b>Total Línea ${n === 5 ? 'E' : 'F'}</b></td><td><b>${fmt(totKm, 2)}</b></td><td><b>${totUnidades} unidades</b></td></tr>`;
-    }).join('') + '</tbody>';
-
-  const lt = (S, id, n) => {
-    const main = S.metod.lineas.map(x => 'Linea ' + x);
-    $(id).innerHTML = `<caption>Sector ${n}</caption><thead><tr><th>Línea actual</th><th>km dentro</th><th></th></tr></thead><tbody>` +
-      Object.entries(S.lineas_km).map(([k, v]) => `<tr class="${main.includes(k) ? 'hl' : ''}"><td>${short(k)}</td><td>${fmt(v, 2)}</td><td>${main.includes(k) ? '<span class="tag l">principal</span>' : ''}</td></tr>`).join('') + '</tbody>';
-  };
-  lt(S5, '#tblL5', 5); lt(S6, '#tblL6', 6);
-
-  /* ---------- Conclusiones ---------- */
-  const r5 = (1 - S5.metod.propuesta / S5.metod.actual) * 100, r6 = (1 - S6.metod.propuesta / S6.metod.actual) * 100;
-  const ahorro = ((S5.metod.actual - S5.metod.propuesta) + (S6.metod.actual - S6.metod.propuesta));
-  const base = S5.metod.actual + S6.metod.actual;
-  $('#concl').innerHTML = `
-    <div class="cc reveal"><h3>Sector 5 · Línea E</h3><ul>
-      <li>La red propuesta (${fmt(S5.metod.propuesta, 2)} km) equivale al <b>${fmt(100 - r5)}%</b> de la actual (${fmt(S5.metod.actual, 2)} km): <b>−${fmt(r5)}%</b>.</li>
-      <li>Hoy lo cubren con ramales puntuales las líneas <b>L6, L17 y L11</b>.</li>
-      <li>Cobertura territorial a ≤350 m: el <b>98,4%</b> del sector cuenta con servicio accesible a pie, representando las parcelas sin cobertura sólo una minoría del <b>1,6%</b> (0,18 km²) concentrada en límites periféricos.</li></ul></div>
-    <div class="cc reveal"><h3>Sector 6 · Línea F</h3><ul>
-      <li>La red propuesta (${fmt(S6.metod.propuesta, 2)} km) equivale al <b>${fmt(100 - r6)}%</b> de la actual (${fmt(S6.metod.actual, 2)} km): <b>−${fmt(r6)}%</b>.</li>
-      <li>Hoy lo cubren con ramales puntuales las líneas <b>L6, L11, L4, L8, L1 y L10</b>: seis líneas contra un único servicio unificado.</li>
-      <li>Cobertura territorial a ≤350 m: el <b>71,8%</b> del sector dispone de servicio directo. Las áreas sin cobertura representan el <b>28,2%</b> restante y corresponden en su gran mayoría a zonas no residenciales (tierras periurbanas y márgenes ribereños) que incluso el sistema actual no cubre.</li></ul></div>
-    <div class="cc wide reveal"><h3>Lectura conjunta del piloto</h3><ul>
-      <li>Entre ambos sectores se pasaría de <b>${fmt(base, 2)} km</b> a <b>${fmt(S5.metod.propuesta + S6.metod.propuesta, 2)} km</b> de red: <b>−${fmt(ahorro, 2)} km (${fmt(ahorro / base * 100)}%)</b>.</li>
-      <li>El Sector 5 reduce más (${fmt(r5)}%) que el Sector 6 (${fmt(r6)}%): el 6 tiene mayor superficie y una red actual más extensa por sumarse varias líneas.</li>
-      <li>El análisis objetivo de cobertura a 350 metros confirma una cobertura casi total en el tejido residencial urbano, asegurando un servicio de proximidad directo y eficiente.</li></ul></div>`;
-
-  /* ---------- pestañas modelo predictivo ---------- */
-  document.querySelectorAll('.m-tab').forEach(b => {
-    b.addEventListener('click', () => {
-      document.querySelectorAll('.m-tab').forEach(t => t.classList.remove('on'));
-      b.classList.add('on');
-      const s = b.dataset.sec;
-      document.querySelectorAll('.model-panel').forEach(p => p.classList.remove('on'));
-      const target = $('#modelSec' + s);
-      if (target) target.classList.add('on');
-    });
-  });
-
-  /* ---------- animaciones ---------- */
-  const io = new IntersectionObserver(es => es.forEach(e => {
-    if (!e.isIntersecting) return;
-    e.target.classList.add('in');
-    e.target.querySelectorAll('[data-w]').forEach(f => f.style.width = f.dataset.w + '%');
-    if (e.target.dataset.w) e.target.style.width = e.target.dataset.w + '%';
-    io.unobserve(e.target);
-  }), { threshold: .15 });
-  document.querySelectorAll('.reveal,.chart,.bar-row .fill').forEach(el => io.observe(el));
-  document.querySelectorAll('.chart').forEach(c => { const o = new IntersectionObserver(es => { if (es[0].isIntersecting) { c.querySelectorAll('[data-w]').forEach(f => f.style.width = f.dataset.w + '%'); o.disconnect(); } }, { threshold: .2 }); o.observe(c); });
-  document.querySelectorAll('.sec h2, .sec .sub, .roadmap, .impact, .card, .step, .comp-table-card, .model-intro').forEach(el => { el.classList.add('reveal'); io.observe(el); });
-
   /* ==========================================================================
      MOTOR Y ESTUDIO DE SIMULACIÓN DE TRANSPORTE PÚBLICO (DIRECTIVA)
      ========================================================================== */
@@ -1499,17 +1469,60 @@
     return out;
   }
 
+  function resolveRemoteMediaUrl(rawUrl) {
+    if (!rawUrl) return '';
+    if (/^https?:\/\//i.test(rawUrl) || rawUrl.startsWith('/') || rawUrl.startsWith('blob:')) {
+      return rawUrl;
+    }
+    const base = (Sim.fieldSurvey && Sim.fieldSurvey.mediaBaseUrl || '').replace(/\/+$/, '');
+    return base ? `${base}/${rawUrl.replace(/^\/+/, '')}` : rawUrl;
+  }
+
   function getMediaForSegment(seg) {
     if (!seg || !Sim.fieldSurvey) return [];
     const key = `${Sim.routeKey}:${seg.id}`;
     const localList = Sim.localSegmentMedia[key] || [];
+
+    // Videos/imágenes remotos declarados en relevamientos.js (ej. Cloudflare R2)
+    const configuredList = [];
+    if (Array.isArray(seg.media)) {
+      seg.media.forEach(item => {
+        const url = resolveRemoteMediaUrl(item && item.url);
+        if (url) {
+          configuredList.push({
+            kind: item.kind || 'video',
+            name: item.name || url.split('/').pop() || seg.id,
+            url,
+            source: item.source || 'cloudflare-r2'
+          });
+        }
+      });
+    }
+    if (seg.videoUrl) {
+      const url = resolveRemoteMediaUrl(seg.videoUrl);
+      if (url) {
+        configuredList.push({
+          kind: 'video',
+          name: url.split('/').pop() || `${seg.id}.mp4`,
+          url,
+          source: 'cloudflare-r2'
+        });
+      }
+    }
+
     const hints = (seg.mediaHints || [seg.id]).map(h => h.toLowerCase());
     const serverList = (Sim.fieldMediaFiles || []).filter(file => {
       const nm = (file.name || '').toLowerCase();
       return hints.some(h => nm.includes(h));
     });
-    // Local previews primero para respuesta inmediata si el usuario adjuntó un archivo
-    return [...localList, ...serverList];
+
+    // Local previews primero, luego Cloudflare R2 / remoto, luego archivos locales del servidor
+    const seenUrls = new Set();
+    return [...localList, ...configuredList, ...serverList].filter(item => {
+      if (!item || !item.url || seenUrls.has(item.url)) return false;
+      seenUrls.add(item.url);
+      return true;
+    });
   }
 
   function renderFieldSegmentsOnMap() {
@@ -1584,7 +1597,10 @@
     Sim.fieldMediaFiles = [];
     if (!Sim.fieldSurvey) return;
     fetch(`/api/media/${encodeURIComponent(routeKey)}`, { credentials: 'same-origin' })
-      .then(r => r.ok ? r.json() : null)
+      .then(r => {
+        if (r.status === 401) { window.location.replace('/login?expired=1'); return null; }
+        return r.ok ? r.json() : null;
+      })
       .then(data => {
         if (!data || data.routeKey !== Sim.routeKey) return;
         Sim.fieldMediaFiles = data.files || [];
@@ -1642,6 +1658,14 @@
       if (item.kind === 'video') {
         imgEl.style.display = 'none';
         videoEl.style.display = 'block';
+        videoEl.onerror = () => {
+          videoEl.style.display = 'none';
+          phEl.style.display = 'flex';
+          const tEl = $('#fcPhTitle');
+          if (tEl) tEl.textContent = `Segmento ${seg.label}`;
+          const hEl = $('#fcPhHint');
+          if (hEl) hEl.innerHTML = `No se pudo cargar el video remoto (<code>${item.name || 'R2'}</code>). Verificá tu conexión o cargá un archivo local.`;
+        };
         if (videoEl.dataset.src !== item.url) {
           videoEl.dataset.src = item.url;
           videoEl.src = item.url;
@@ -1649,6 +1673,7 @@
           videoEl.play().catch(() => {});
         }
       } else {
+        videoEl.onerror = null;
         videoEl.pause();
         videoEl.style.display = 'none';
         videoEl.dataset.src = '';
@@ -1663,6 +1688,7 @@
         ).join('') + `<button type="button" class="fc-media-chip" data-add-local="1" title="Adjuntar otro archivo local">+ 📎</button>`;
       }
     } else {
+      videoEl.onerror = null;
       videoEl.pause();
       videoEl.style.display = 'none';
       videoEl.dataset.src = '';
@@ -1683,7 +1709,12 @@
       const tEl = $('#fcPhTitle');
       if (tEl) tEl.textContent = `Segmento ${seg.label}`;
       const hEl = $('#fcPhHint');
-      if (hEl) hEl.innerHTML = `Guardá <code>web/media/${Sim.routeKey}/seg_${seg.id.replace('-', '_')}.mp4</code> para reproducción automática`;
+      if (hEl) {
+        const expectedFile = `seg_${seg.id.replace('-', '_')}.mp4`;
+        hEl.innerHTML = Sim.fieldSurvey && Sim.fieldSurvey.mediaBaseUrl
+          ? `Pendiente de carga en Cloudflare R2 (<code>${expectedFile}</code>) o adjunto local`
+          : `Guardá <code>web/media/${Sim.routeKey}/${expectedFile}</code> para reproducción automática`;
+      }
     }
   }
 
@@ -2812,8 +2843,6 @@
     // Selector de modo superior
     $('#btnModeSim')?.addEventListener('click', () => {
       setSimulationMode(true);
-      const el = document.getElementById('mapa');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
     });
 
     $('#btnModeMap')?.addEventListener('click', () => {
@@ -2823,8 +2852,6 @@
     $('#navSimLink')?.addEventListener('click', e => {
       e.preventDefault();
       setSimulationMode(true);
-      const el = document.getElementById('mapa');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
     });
 
     // Copiar Ficha de Simulación para Directiva
@@ -2972,6 +2999,18 @@ RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
   initSimulationUI();
   updateMapStops(); // Sincroniza estado inicial (lienzo limpio sin paradas activas)
 
+  // Activar automáticamente modo simulación si se llega con ?mode=sim o ?route=...
+  const visorParams = new URLSearchParams(window.location.search);
+  const reqMode = visorParams.get('mode');
+  const reqRoute = visorParams.get('route');
+  if (reqMode === 'sim' || reqRoute) {
+    setSimulationMode(true);
+    if (reqRoute) selectSimRoute(reqRoute, true);
+  }
+
+  window.addEventListener('load', () => setTimeout(() => map.invalidateSize(), 300));
+  } // fin hasMapWorkspace
+
   /* ==========================================================================
      MÓDULO DE SESIÓN Y GESTIÓN DE USUARIOS (ADMIN)
      ========================================================================== */
@@ -2986,7 +3025,111 @@ RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
     const tbodyUsers = $('#usersTableBody');
     const tbodyAudit = $('#auditTableBody');
     const formCreate = $('#formCreateUser');
+    const ACTIVITY_STORAGE_KEY = 'smu_last_activity';
+    const LOGOUT_STORAGE_KEY = 'smu_logout_event';
+    const DEFAULT_IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutos
+    const PING_INTERVAL_MS = 60 * 1000;
+    const ACTIVITY_THROTTLE_MS = 2000;
+    const IDLE_CHECK_INTERVAL_MS = 10 * 1000;
+
     let currentUser = null;
+    let idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS;
+    let lastActivityAt = Date.now();
+    let lastServerPingAt = Date.now();
+    let isClosingSession = false;
+
+    function readSharedLastActivity() {
+      try {
+        const stored = Number(localStorage.getItem(ACTIVITY_STORAGE_KEY) || 0);
+        return Math.max(lastActivityAt, Number.isFinite(stored) ? stored : 0);
+      } catch {
+        return lastActivityAt;
+      }
+    }
+
+    function writeSharedLastActivity(ts) {
+      lastActivityAt = ts;
+      try {
+        localStorage.setItem(ACTIVITY_STORAGE_KEY, String(ts));
+      } catch {}
+    }
+
+    async function expireSessionByInactivity() {
+      if (isClosingSession) return;
+      isClosingSession = true;
+      try {
+        localStorage.setItem(LOGOUT_STORAGE_KEY, 'idle:' + Date.now());
+        localStorage.removeItem(ACTIVITY_STORAGE_KEY);
+      } catch {}
+      try {
+        await fetch('/api/logout?reason=idle', { method: 'POST', credentials: 'same-origin' });
+      } catch {}
+      window.location.replace('/login?expired=1');
+    }
+
+    function startIdleSessionMonitor(timeoutMs) {
+      if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+        idleTimeoutMs = timeoutMs;
+      }
+      const nowInit = Date.now();
+      writeSharedLastActivity(nowInit);
+      lastServerPingAt = nowInit;
+
+      const onUserActivity = () => {
+        if (isClosingSession) return;
+        const now = Date.now();
+        const latest = readSharedLastActivity();
+        if (now - latest >= idleTimeoutMs) {
+          expireSessionByInactivity();
+          return;
+        }
+        if (now - lastActivityAt < ACTIVITY_THROTTLE_MS) return;
+        writeSharedLastActivity(now);
+
+        if (now - lastServerPingAt >= PING_INTERVAL_MS) {
+          lastServerPingAt = now;
+          fetch('/api/session/ping', { method: 'POST', credentials: 'same-origin' })
+            .then(res => {
+              if (res.status === 401) {
+                window.location.replace('/login?expired=1');
+              }
+            })
+            .catch(() => {});
+        }
+      };
+
+      const checkIdleTimeout = () => {
+        if (isClosingSession) return;
+        const latest = readSharedLastActivity();
+        if (Date.now() - latest >= idleTimeoutMs) {
+          expireSessionByInactivity();
+        }
+      };
+
+      ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(evt => {
+        window.addEventListener(evt, onUserActivity, { passive: true, capture: true });
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) checkIdleTimeout();
+      });
+      window.addEventListener('focus', checkIdleTimeout);
+
+      window.addEventListener('storage', (e) => {
+        if (e.key === ACTIVITY_STORAGE_KEY && e.newValue) {
+          const ts = Number(e.newValue);
+          if (Number.isFinite(ts) && ts > lastActivityAt) {
+            lastActivityAt = ts;
+          }
+        } else if (e.key === LOGOUT_STORAGE_KEY && e.newValue && !isClosingSession) {
+          isClosingSession = true;
+          const isIdle = String(e.newValue).startsWith('idle:');
+          window.location.replace(isIdle ? '/login?expired=1' : '/login');
+        }
+      });
+
+      setInterval(checkIdleTimeout, IDLE_CHECK_INTERVAL_MS);
+    }
 
     function showModalMsg(text, isError = false) {
       if (!msgBox) return;
@@ -3008,7 +3151,7 @@ RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
     async function loadUsersAndAudit() {
       try {
         const res = await fetch('/api/users', { credentials: 'same-origin' });
-        if (res.status === 401) { window.location.replace('/login'); return; }
+        if (res.status === 401) { window.location.replace('/login?expired=1'); return; }
         const data = await res.json();
         if (!res.ok) {
           showModalMsg(data.error || 'No se pudo cargar la lista de usuarios.', true);
@@ -3078,6 +3221,7 @@ RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
           credentials: 'same-origin',
           body: JSON.stringify({ password: newPwd })
         });
+        if (res.status === 401) { window.location.replace('/login?expired=1'); return; }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return showModalMsg(data.error || 'Error al actualizar contraseña.', true);
         showModalMsg(`Contraseña actualizada para "${uname}".`);
@@ -3090,6 +3234,7 @@ RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
           credentials: 'same-origin',
           body: JSON.stringify({ active: !isActive })
         });
+        if (res.status === 401) { window.location.replace('/login?expired=1'); return; }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return showModalMsg(data.error || 'No se pudo actualizar el estado.', true);
         showModalMsg(`Usuario "${uname}" ${isActive ? 'desactivado' : 'activado'}.`);
@@ -3100,6 +3245,7 @@ RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
           method: 'DELETE',
           credentials: 'same-origin'
         });
+        if (res.status === 401) { window.location.replace('/login?expired=1'); return; }
         const data = await res.json().catch(() => ({}));
         if (!res.ok) return showModalMsg(data.error || 'No se pudo eliminar el usuario.', true);
         showModalMsg(`Usuario "${uname}" eliminado.`);
@@ -3120,6 +3266,7 @@ RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
         credentials: 'same-origin',
         body: JSON.stringify({ username, name, password, role })
       });
+      if (res.status === 401) { window.location.replace('/login?expired=1'); return; }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         showModalMsg(data.error || 'No se pudo crear el usuario.', true);
@@ -3156,6 +3303,11 @@ RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
     });
 
     btnLogout?.addEventListener('click', async () => {
+      isClosingSession = true;
+      try {
+        localStorage.setItem(LOGOUT_STORAGE_KEY, 'manual:' + Date.now());
+        localStorage.removeItem(ACTIVITY_STORAGE_KEY);
+      } catch {}
       try {
         await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
       } finally {
@@ -3166,16 +3318,21 @@ RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
     fetch('/api/me', { credentials: 'same-origin' })
       .then(async res => {
         if (res.status === 401) {
-          window.location.replace('/login');
+          const errData = await res.json().catch(() => ({}));
+          window.location.replace(errData.expired ? '/login?expired=1' : '/login');
           return;
         }
         if (!res.ok) return;
         const data = await res.json();
         if (!data || !data.user) return;
         currentUser = data.user;
+        const timeoutSec = Number(data.idle_timeout_seconds) || (30 * 60);
+        startIdleSessionMonitor(timeoutSec * 1000);
         if (navAuth) navAuth.style.display = 'flex';
         if (navUserPill) {
           const roleCls = currentUser.role === 'admin' ? 'admin' : 'invitado';
+          const mins = Math.round(timeoutSec / 60);
+          navUserPill.title = `Sesión activa · Expira tras ${mins} min sin actividad`;
           navUserPill.innerHTML = `<span class="nav-user-name">${escapeHtml(currentUser.username)}</span><span class="nav-role-tag ${roleCls}">${escapeHtml(currentUser.role)}</span>`;
         }
         if (btnOpenUsers) {
@@ -3186,6 +3343,4 @@ RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
         // Sin servidor backend (modo archivo estático)
       });
   })();
-
-  window.addEventListener('load', () => setTimeout(() => map.invalidateSize(), 300));
 })();
