@@ -123,7 +123,15 @@ window.RELEVAMIENTOS = {
         severity: 'crit',
         severityLabel: 'Colapso céntrico',
         observations: 'Tramo final sobre dos de las arterias más colapsadas por flujo vehicular. Tiempo elevado para una distancia relativamente corta.',
-        mediaHints: ['seg_36_45', '36-45', '36_45']
+        mediaHints: ['seg_36_45', '36-45', '36_45'],
+        media: [
+          {
+            kind: 'video',
+            name: 'seg_36_45.mp4',
+            url: 'https://pub-008d2f9cdea9449f885b0389cde56575.r2.dev/LineaE_Mercofrut/seg_36_45.mp4',
+            source: 'cloudflare-r2'
+          }
+        ]
       },
       {
         id: '45-53',
