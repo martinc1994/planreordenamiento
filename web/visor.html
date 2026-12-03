@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 
 <body class="visor-page">
@@ -89,10 +89,6 @@
       <aside class="panel" id="panel">
         <div class="panel-block">
           <h4>Capas Generales</h4>
-          <label class="layer"><input type="checkbox" id="L-afectados"><i class="sw"
-              style="background:#334155"></i><span>Trazos actuales afectados<small>31 ramales que al menos tocan los sectores 5 y 6</small></span></label>
-          <label class="layer"><input type="checkbox" id="L-actuales"><i class="sw"
-              style="background:#64748b"></i><span>Red actual completa<small>42 ramales urbanos (toda la ciudad)</small></span></label>
           <!-- GESTIÓN DIFERENCIADA DE SECTORES (1 A 7) -->
           <div class="sectors-control-card">
             <div class="sectors-master-header">
@@ -104,7 +100,7 @@
               </button>
             </div>
             <div class="sectors-subpanel collapsed" id="sectorsSubpanel">
-              <div class="sectors-quick-bar">
+              <div class="sectors-quick-bar"> 
                 <button type="button" class="btn-sec-action" id="btnSecPiloto">Piloto (5 y 6)</button>
                 <button type="button" class="btn-sec-action" id="btnSecAll">Todos (7)</button>
                 <button type="button" class="btn-sec-action" id="btnSecNone">Limpiar</button>
@@ -112,56 +108,67 @@
               <div class="sectors-individual-list" id="sectorsList"></div>
             </div>
           </div>
-          <label class="layer"><input type="checkbox" id="L-E"><i class="sw" style="background:#0066ff"></i><span>Propuesta Línea E<small>Sector 5 · Activar todos los 4 recorridos</small></span></label>
-          <!-- PARADAS REALES LÍNEA E (SECTOR 5 · INICIA DESACTIVADA) -->
-          <div class="sectors-control-card stops-control-card">
+          <!-- SECTOR 1 · PROPUESTA LÍNEA A (RECORRIDOS + PARADAS VINCULADAS) -->
+          <div class="sectors-control-card prop-sector-card prop-a-card">
             <div class="sectors-master-header">
-              <label class="layer layer-sectors-master"><input type="checkbox" id="L-paradas-e"><i class="sw sw-stop"></i><span>Paradas Línea E (Reales)<small id="paradasESubtxt">269 paradas reales disponibles (4 ramales)</small></span></label>
-              <button type="button" class="btn-toggle-sec-sub collapsed" id="btnToggleStopsSub" title="Desplegar u ocultar paradas por ramal">
-                <span id="txtToggleStopsSub">Ramales</span>
+              <label class="layer layer-sectors-master"><input type="checkbox" id="L-A"><i class="sw"
+                  style="background:#0284c7"></i><span>Línea A<small id="propASubtxt">Sector 1 · 4 recorridos · 243 paradas</small></span></label>
+              <button type="button" class="btn-toggle-sec-sub collapsed" id="btnTogglePropASub" title="Desplegar u ocultar recorridos de Línea A">
+                <span id="txtTogglePropASub">Desplegar</span>
                 <svg class="icon-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
               </button>
             </div>
-            <div class="sectors-subpanel collapsed" id="stopsSubpanel">
+            <div class="sectors-subpanel collapsed" id="propASubpanel">
               <div class="sectors-quick-bar">
-                <button type="button" class="btn-sec-action" id="btnStopsAll">Todas (4)</button>
-                <button type="button" class="btn-sec-action" id="btnStopsSync">Según activos</button>
-                <button type="button" class="btn-sec-action" id="btnStopsNone">Limpiar</button>
+                <button type="button" class="btn-sec-action" id="btnPropAAll">Todos (4)</button>
+                <button type="button" class="btn-sec-action" id="btnPropANone">Limpiar</button>
               </div>
-              <div class="sectors-individual-list" id="stopsRamalList"></div>
+              <div class="sectors-individual-list" id="propAList"></div>
             </div>
           </div>
-          <label class="layer"><input type="checkbox" id="L-F"><i class="sw" style="background:#e4572e"></i><span>Propuesta Línea F<small>Sector 6 · Activar todos los 3 recorridos</small></span></label>
-          <!-- PARADAS REALES LÍNEA F (SECTOR 6 · INICIA DESACTIVADA) -->
-          <div class="sectors-control-card stops-control-card stops-f-card">
+          <!-- SECTOR 5 · PROPUESTA LÍNEA E (RECORRIDOS + PARADAS VINCULADAS) -->
+          <div class="sectors-control-card prop-sector-card prop-e-card">
             <div class="sectors-master-header">
-              <label class="layer layer-sectors-master"><input type="checkbox" id="L-paradas-f"><i class="sw sw-stop sw-stop-f"></i><span>Paradas Línea F (Reales)<small id="paradasFSubtxt">234 paradas reales disponibles (3 ramales)</small></span></label>
-              <button type="button" class="btn-toggle-sec-sub collapsed" id="btnToggleStopsFSub" title="Desplegar u ocultar paradas por ramal de Línea F">
-                <span id="txtToggleStopsFSub">Ramales</span>
+              <label class="layer layer-sectors-master"><input type="checkbox" id="L-E"><i class="sw"
+                  style="background:#0066ff"></i><span>Línea E<small id="propESubtxt">Sector 5 · 4 recorridos · 269 paradas</small></span></label>
+              <button type="button" class="btn-toggle-sec-sub collapsed" id="btnTogglePropESub" title="Desplegar u ocultar recorridos de Línea E">
+                <span id="txtTogglePropESub">Desplegar</span>
                 <svg class="icon-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
               </button>
             </div>
-            <div class="sectors-subpanel collapsed" id="stopsFSubpanel">
+            <div class="sectors-subpanel collapsed" id="propESubpanel">
               <div class="sectors-quick-bar">
-                <button type="button" class="btn-sec-action" id="btnStopsFAll">Todas (3)</button>
-                <button type="button" class="btn-sec-action" id="btnStopsFSync">Según activos</button>
-                <button type="button" class="btn-sec-action" id="btnStopsFNone">Limpiar</button>
+                <button type="button" class="btn-sec-action" id="btnPropEAll">Todos (4)</button>
+                <button type="button" class="btn-sec-action" id="btnPropENone">Limpiar</button>
               </div>
-              <div class="sectors-individual-list" id="stopsFRamalList"></div>
+              <div class="sectors-individual-list" id="propEList"></div>
+            </div>
+          </div>
+          <!-- SECTOR 6 · PROPUESTA LÍNEA F (RECORRIDOS + PARADAS VINCULADAS) -->
+          <div class="sectors-control-card prop-sector-card prop-f-card">
+            <div class="sectors-master-header">
+              <label class="layer layer-sectors-master"><input type="checkbox" id="L-F"><i class="sw"
+                  style="background:#e4572e"></i><span>Línea F<small id="propFSubtxt">Sector 6 · 3 recorridos · 234 paradas</small></span></label>
+              <button type="button" class="btn-toggle-sec-sub collapsed" id="btnTogglePropFSub" title="Desplegar u ocultar recorridos de Línea F">
+                <span id="txtTogglePropFSub">Desplegar</span>
+                <svg class="icon-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+            </div>
+            <div class="sectors-subpanel collapsed" id="propFSubpanel">
+              <div class="sectors-quick-bar">
+                <button type="button" class="btn-sec-action" id="btnPropFAll">Todos (3)</button>
+                <button type="button" class="btn-sec-action" id="btnPropFNone">Limpiar</button>
+              </div>
+              <div class="sectors-individual-list" id="propFList"></div>
             </div>
           </div>
           <label class="layer"><input type="checkbox" id="L-cob"><i class="sw"
               style="background:rgba(239,68,68,0.7);border:1px dashed #dc2626"></i><span>Zonas a &gt;350
               m<small>Áreas sin cobertura de la propuesta (rojo)</small></span></label>
-        </div>
-        <div class="panel-block" id="legendBlock">
-          <div class="legend-header">
-            <h4>Ramales propuestos</h4>
-            <button id="btnClearProp" type="button" class="btn-clear-legend" style="display:none">Limpiar</button>
-          </div>
-          <div class="legend-sub-hint">Hacé clic sobre un ramal para agregarlo o quitarlo individualmente:</div>
-          <div id="legend"></div>
-        </div>
+          <label class="layer"><input type="checkbox" id="L-actuales"><i class="sw"
+              style="background:#64748b"></i><span>Red actual completa<small>42 ramales urbanos (toda la ciudad)</small></span></label>
+                
+            </div>
         <div class="panel-block" id="legendActualesBlock">
           <div class="legend-header">
             <h4>Ramales del sistema actual</h4>
@@ -541,9 +548,9 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="data.js?v=6"></script>
+  <script src="data.js?v=7"></script>
   <script src="relevamientos.js?v=2"></script>
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=14"></script>
 </body>
 
 </html>

@@ -18,12 +18,16 @@
   }
   const secNum = f => parseInt(f.properties.Name.split(' ')[1], 10);
   const secs = D.sectores.features.slice().sort((a, b) => secNum(a) - secNum(b));
-  const S5 = D.stats[5], S6 = D.stats[6];
+  const S1 = D.stats[1], S5 = D.stats[5], S6 = D.stats[6];
   const LETTER = 'ABCDEFG';
   const short = s => s.replace('Linea ', 'L');
 
   // Unidades óptimas para frecuencias según plan (frecuencias ideales)
   const UNIDADES_OPTIMAS = {
+    'A-1': 9, // San Ramon
+    'A-2': 6, // Colombres-Costanera
+    'A-3': 6, // B° Obispo Piedrabuena
+    'A-4': 8, // El Molino
     'E-1': 9, // Manantial Sur
     'E-2': 9, // San Alberto
     'E-3': 7, // B° Terán (no contemplado en flota prioritaria)
@@ -80,18 +84,21 @@
   if ($('#bufTxt')) $('#bufTxt').textContent = D.buffer;
 
   if ($('#tblProp')) {
+    const propSectors = [[1, S1], [5, S5], [6, S6]].filter(([, S]) => Boolean(S));
     $('#tblProp').innerHTML = '<thead><tr><th>Sector</th><th>Línea</th><th>Recorrido</th><th>Longitud (km)</th><th>Unidades Requeridas (flota)</th></tr></thead><tbody>' +
-      [[5, S5], [6, S6]].map(([n, S]) => {
+      propSectors.map(([n, S]) => {
+        const lnLetter = n === 1 ? 'A' : n === 5 ? 'E' : 'F';
+        const tagCls = n === 1 ? 'a' : n === 5 ? 'e' : 'f';
         let totUnidades = 0;
         const rows = S.recorridos.map((r, i) => {
           const feat = D.propuesta.features.find(f => f.properties.sector === n && f.properties.Recorrido === r.Recorrido);
           const fid = feat ? feat.properties.fid : (i + 1);
-          const un = UNIDADES_OPTIMAS[(n === 5 ? 'E' : 'F') + '-' + fid];
+          const un = UNIDADES_OPTIMAS[lnLetter + '-' + fid];
           if (un) totUnidades += un;
-          return `<tr><td>${i === 0 ? 'Sector ' + n : ''}</td><td><span class="tag ${n === 5 ? 'e' : 'f'}">${r.Linea}</span></td><td>${r.Recorrido}</td><td>${fmt(r.Longitud, 2)}</td><td><b>${un !== undefined && un > 0 ? un + ' unidades' : '—'}</b></td></tr>`;
+          return `<tr><td>${i === 0 ? 'Sector ' + n : ''}</td><td><span class="tag ${tagCls}">${r.Linea}</span></td><td>${r.Recorrido}</td><td>${fmt(r.Longitud, 2)}</td><td><b>${un !== undefined && un > 0 ? un + ' unidades' : '—'}</b></td></tr>`;
         }).join('');
         const totKm = S.recorridos.reduce((a, r) => a + r.Longitud, 0);
-        return rows + `<tr class="hl"><td colspan="3"><b>Total Línea ${n === 5 ? 'E' : 'F'}</b></td><td><b>${fmt(totKm, 2)}</b></td><td><b>${totUnidades} unidades</b></td></tr>`;
+        return rows + `<tr class="hl"><td colspan="3"><b>Total Línea ${lnLetter}</b></td><td><b>${fmt(totKm, 2)}</b></td><td><b>${totUnidades} unidades</b></td></tr>`;
       }).join('') + '</tbody>';
   }
 
@@ -164,6 +171,7 @@
   ['sectores', 'actuales', 'afectados', 'cobertura', 'propuesta', 'highlight'].forEach((p, i) => { map.createPane(p); map.getPane(p).style.zIndex = 400 + i * 10; });
 
   const LINE_PAL = { 'Linea 1': '#b45309', 'Linea 3': '#7c3aed', 'Linea 4': '#0891b2', 'Linea 5': '#ea580c', 'Linea 6': '#be185d', 'Linea 7': '#15803d', 'Linea 8': '#1d4ed8', 'Linea 9': '#9333ea', 'Linea 10': '#a16207', 'Linea 11': '#0f766e', 'Linea 12': '#b91c1c', 'Linea 17': '#4d7c0f', 'Linea 18': '#c026d3', 'Linea 19': '#047857' };
+  const A_COL = ['#0284c7', '#0d9488', '#2563eb', '#0369a1'];
   const E_COL = ['#0066ff', '#7c3aed', '#0891b2', '#0b2a6f'];
   const F_COL = ['#e4572e', '#c2185b', '#d97706'];
   const GRIS = '#94a3b8';
@@ -379,24 +387,7 @@
 
   renderSectorsList();
 
-  // 1 · trazos actuales afectados (ramales que ingresan a sectores 5 y/o 6)
-  const lActAfectados = L.geoJSON(D.actuales_afectados, {
-    pane: 'afectados',
-    style: () => ({ color: '#526071', weight: 2.4, opacity: .78 }),
-    onEachFeature: (f, l) => {
-      l.on('mouseover', () => l.setStyle({ weight: 5, opacity: 1, color: '#334155' }));
-      l.on('mouseout', () => lActAfectados.resetStyle(l));
-      l.on('click', () => {
-        const secs = f.properties.sectores_afectados || [];
-        const secText = secs.length === 2 ? 'Sectores 5 y 6' : secs.length === 1 ? 'Sector ' + secs[0] : '';
-        const d5 = f.properties.km_sector_5 ? ` · En Sector 5: <b>${fmt(f.properties.km_sector_5, 2)} km</b>` : '';
-        const d6 = f.properties.km_sector_6 ? ` · En Sector 6: <b>${fmt(f.properties.km_sector_6, 2)} km</b>` : '';
-        setInfo(`<h5>${f.properties.Nombre}</h5><div class="m">Trazado actual afectado · <b>Ingresa a ${secText}</b>${d5}${d6}<br><small style="color:#64748b">Traza completa (ida y vuelta)</small></div>`, lActAfectados);
-      });
-    }
-  });
-
-  // 2 · red actual completa (todos los ramales de la ciudad)
+  // red actual completa (todos los ramales de la ciudad)
   const lAct = L.geoJSON(D.actuales, {
     pane: 'actuales', style: () => ({ color: '#94a3b8', weight: 1.8, opacity: .45 }),
     onEachFeature: (f, l) => {
@@ -428,9 +419,19 @@
   const activeProposedLayers = new Map(); // key ('E-1', 'E-2', etc.) -> { grp, casing, lineLayer, feat, key }
 
   const getPropKey = f => `${f.properties.Linea}-${f.properties.fid}`;
-  const getPropColor = f => (f.properties.sector === 5 ? E_COL : F_COL)[(f.properties.fid - 1) % (f.properties.sector === 5 ? E_COL.length : F_COL.length)];
+  const getPropColor = f => {
+    const pal = f.properties.sector === 1 ? A_COL : f.properties.sector === 5 ? E_COL : F_COL;
+    return pal[(f.properties.fid - 1) % pal.length];
+  };
 
-  // ---------- PARADAS REALES DE LA PROPUESTA (LÍNEA E · SECTOR 5 + LÍNEA F · SECTOR 6) ----------
+  // ---------- PARADAS REALES DE LA PROPUESTA (LÍNEA A · SECTOR 1, LÍNEA E · SECTOR 5, LÍNEA F · SECTOR 6) ----------
+  const LINEA_A_ROUTES = [
+    { key: 'A-1', linea: 'A', sector: 1, ramal: 'San Ramon', label: 'San Ramón', color: A_COL[0], sourceFile: 'ParadasLineaAsector1.geojson' },
+    { key: 'A-2', linea: 'A', sector: 1, ramal: 'Colombres-Costanera', label: 'Colombres-Costanera', color: A_COL[1], sourceFile: 'ParadasLineaAsector1.geojson' },
+    { key: 'A-3', linea: 'A', sector: 1, ramal: 'B Obispo Piedrabuena', label: 'B° Obispo Piedrabuena', color: A_COL[2], sourceFile: 'ParadasLineaAsector1.geojson' },
+    { key: 'A-4', linea: 'A', sector: 1, ramal: 'El Molino', label: 'El Molino', color: A_COL[3], sourceFile: 'ParadasLineaAsector1.geojson' }
+  ];
+
   const LINEA_E_ROUTES = [
     { key: 'E-1', linea: 'E', sector: 5, ramal: 'Manantial Sur', label: 'Manantial Sur', color: E_COL[0], sourceFile: 'paradasLineaE.geojson' },
     { key: 'E-2', linea: 'E', sector: 5, ramal: 'San Alberto', label: 'San Alberto', color: E_COL[1], sourceFile: 'paradasLineaE.geojson' },
@@ -444,7 +445,7 @@
     { key: 'F-3', linea: 'F', sector: 6, ramal: 'Villa Angelina', label: 'Villa Angelina', color: F_COL[2], sourceFile: 'ParadasLineaF.geojson' }
   ];
 
-  const ALL_REAL_STOP_ROUTES = [...LINEA_E_ROUTES, ...LINEA_F_ROUTES];
+  const ALL_REAL_STOP_ROUTES = [...LINEA_A_ROUTES, ...LINEA_E_ROUTES, ...LINEA_F_ROUTES];
 
   function normalizeRamalName(s) {
     return (s || '').toLowerCase().replace(/°/g, '').replace(/\s+/g, ' ').trim();
@@ -470,131 +471,26 @@
   }
 
   const lMapStopsGroup = L.layerGroup().addTo(map);
-  const activeStopRamals = new Set(); // Inicia vacía para que el lienzo arranque en blanco
-  let stopsManualOverrideE = true;
-  let stopsManualOverrideF = true;
   let isSimActive = false;
 
-  function syncLineStopsWithActiveRoutes(linea, forceEnable = false) {
-    const routes = linea === 'F' ? LINEA_F_ROUTES : LINEA_E_ROUTES;
-    const isManual = linea === 'F' ? stopsManualOverrideF : stopsManualOverrideE;
-    if (isManual && !forceEnable) return;
-
-    const activeKeys = routes.map(r => r.key).filter(k => activeProposedLayers.has(k));
-    routes.forEach(r => activeStopRamals.delete(r.key));
-    if (activeKeys.length > 0) {
-      activeKeys.forEach(k => activeStopRamals.add(k));
-    } else {
-      routes.forEach(r => activeStopRamals.add(r.key));
-    }
-  }
-
-  function syncStopRamalsWithActiveRoutes(forceEnable = false) {
-    syncLineStopsWithActiveRoutes('E', forceEnable);
-    syncLineStopsWithActiveRoutes('F', forceEnable);
-  }
-
-  function renderStopsRamalListForLine(linea, containerId) {
-    const container = $(containerId);
-    if (!container) return;
-    const routes = linea === 'F' ? LINEA_F_ROUTES : LINEA_E_ROUTES;
-    container.innerHTML = routes.map(r => {
-      const count = getRealStopsForRoute(r.key).length;
-      const isChecked = activeStopRamals.has(r.key);
-      return `
-        <div class="sec-item-row ${isChecked ? 'active' : ''}" data-stop-key="${r.key}" data-stop-line="${linea}">
-          <input type="checkbox" class="sec-item-cb" id="stop-cb-${r.key}" ${isChecked ? 'checked' : ''}>
-          <i class="sec-item-sw" style="background:${r.color};border-radius:50%"></i>
-          <div class="sec-item-info">
-            <span class="sec-item-title">${r.label}</span>
-          </div>
-          <span class="sec-item-km">${count} par.</span>
-        </div>
-      `;
-    }).join('');
-
-    container.addEventListener('click', e => {
-      const row = e.target.closest('.sec-item-row');
-      if (!row) return;
-      const key = row.dataset.stopKey;
-      if (linea === 'F') stopsManualOverrideF = true; else stopsManualOverrideE = true;
-      if (activeStopRamals.has(key)) {
-        activeStopRamals.delete(key);
-      } else {
-        activeStopRamals.add(key);
-      }
-      updateMapStops();
-      checkAnyActiveLayers();
-    });
-  }
-
-  function syncSingleLineStopsUI(linea, cbId, subtxtId, listId, renderedCount) {
-    const routes = linea === 'F' ? LINEA_F_ROUTES : LINEA_E_ROUTES;
-    const activeKeys = routes.filter(r => activeStopRamals.has(r.key));
-    const countRamals = activeKeys.length;
-    const cbMaster = $(cbId);
-    if (cbMaster) {
-      if (countRamals === routes.length) {
-        cbMaster.checked = true;
-        cbMaster.indeterminate = false;
-      } else if (countRamals > 0) {
-        cbMaster.checked = false;
-        cbMaster.indeterminate = true;
-      } else {
-        cbMaster.checked = false;
-        cbMaster.indeterminate = false;
-      }
-    }
-
-    const subtxt = $(subtxtId);
-    if (subtxt) {
-      const totalLine = routes.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
-      const secNumTxt = linea === 'F' ? 6 : 5;
-      if (countRamals === 0) {
-        subtxt.textContent = `${totalLine} paradas reales disponibles (${routes.length} ramales)`;
-      } else if (countRamals === routes.length) {
-        subtxt.textContent = `${renderedCount} paradas · ${routes.length} ramales (Sector ${secNumTxt})`;
-      } else {
-        const names = activeKeys.map(r => r.label).join(', ');
-        subtxt.textContent = `${renderedCount} paradas · ${names}`;
-      }
-    }
-
-    routes.forEach(r => {
-      const isActive = activeStopRamals.has(r.key);
-      const row = $(`${listId} .sec-item-row[data-stop-key="${r.key}"]`);
-      const cb = $(`#stop-cb-${r.key}`);
-      if (row) row.classList.toggle('active', isActive);
-      if (cb) cb.checked = isActive;
-    });
-  }
-
-  function syncStopsLayerUI(countE, countF) {
-    syncSingleLineStopsUI('E', '#L-paradas-e', '#paradasESubtxt', '#stopsRamalList', countE);
-    syncSingleLineStopsUI('F', '#L-paradas-f', '#paradasFSubtxt', '#stopsFRamalList', countF);
-  }
+  const TOTAL_STOPS_A = LINEA_A_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
+  const TOTAL_STOPS_E = LINEA_E_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
+  const TOTAL_STOPS_F = LINEA_F_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
 
   function updateMapStops() {
     lMapStopsGroup.clearLayers();
+    if (isSimActive || activeProposedLayers.size === 0) return;
 
-    if (isSimActive) {
-      syncStopsLayerUI(0, 0);
-      return;
-    }
-
-    // Agrupar por coordenada para conservar todos los ramales (E y F) y sus secuencias cuando comparten parada
+    // Agrupar por coordenada para conservar todos los ramales activos (E y F) y sus secuencias cuando comparten parada
     const grouped = new Map();
-    let countE = 0;
-    let countF = 0;
 
     ALL_REAL_STOP_ROUTES.forEach(meta => {
-      if (!activeStopRamals.has(meta.key)) return;
+      if (!activeProposedLayers.has(meta.key)) return;
       getRealStopsForRoute(meta.key).forEach(f => {
         const p = f.properties || {};
         const coords = f.geometry.coordinates;
         const lat = coords[1], lon = coords[0];
         const coordKey = `${lat.toFixed(5)}_${lon.toFixed(5)}`;
-        if (meta.linea === 'F') countF++; else countE++;
 
         if (!grouped.has(coordKey)) {
           grouped.set(coordKey, {
@@ -623,10 +519,6 @@
         });
       });
     });
-
-    syncStopsLayerUI(countE, countF);
-
-    if (activeStopRamals.size === 0) return;
 
     grouped.forEach(g => {
       const isRefugio = (g.tipo || '').toLowerCase().includes('refugio');
@@ -659,7 +551,11 @@
       marker.on('click', () => {
         const typeCls = isRefugio ? 'refugio' : 'simple';
         const uniqueLines = [...new Set(g.entries.map(e => e.linea))];
-        const lineBadges = uniqueLines.map(ln => `<span class="tag ${ln === 'F' ? 'f' : 'e'}">Línea ${ln} · Sector ${ln === 'F' ? 6 : 5}</span>`).join(' ');
+        const lineBadges = uniqueLines.map(ln => {
+          const cls = ln === 'A' ? 'a' : ln === 'F' ? 'f' : 'e';
+          const sec = ln === 'A' ? 1 : ln === 'F' ? 6 : 5;
+          return `<span class="tag ${cls}">Línea ${ln} · Sector ${sec}</span>`;
+        }).join(' ');
         const ramalDetails = g.entries.map(e =>
           `<div style="margin-top:3px;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${e.color};margin-right:5px;"></span><b>Línea ${e.linea} · ${e.ramal}</b> · Secuencia <b>#${e.secuencia}</b> <small style="color:#64748b">(ID ${e.id})</small></div>`
         ).join('');
@@ -679,66 +575,66 @@
     });
   }
 
-  renderStopsRamalListForLine('E', '#stopsRamalList');
-  renderStopsRamalListForLine('F', '#stopsFRamalList');
+  function syncSingleProposedSectorUI(sectorNum, cbId, subtxtId, totalStops) {
+    const feats = D.propuesta.features.filter(f => f.properties.sector === sectorNum);
+    const activeFeats = feats.filter(f => activeProposedLayers.has(getPropKey(f)));
+    const activeCount = activeFeats.length;
+    const cb = $(cbId);
+    if (cb) {
+      if (activeCount === feats.length && feats.length > 0) {
+        cb.checked = true;
+        cb.indeterminate = false;
+      } else if (activeCount > 0) {
+        cb.checked = false;
+        cb.indeterminate = true;
+      } else {
+        cb.checked = false;
+        cb.indeterminate = false;
+      }
+    }
+
+    const subtxt = $(subtxtId);
+    if (subtxt) {
+      if (activeCount === 0) {
+        subtxt.textContent = `Sector ${sectorNum} · ${feats.length} recorridos · ${totalStops} paradas`;
+      } else if (activeCount === feats.length) {
+        subtxt.textContent = `${feats.length} recorridos activos · ${totalStops} paradas`;
+      } else {
+        const activeStops = activeFeats.reduce((acc, f) => acc + getRealStopsForRoute(getPropKey(f)).length, 0);
+        subtxt.textContent = `${activeCount} de ${feats.length} activos · ${activeStops} paradas`;
+      }
+    }
+
+    feats.forEach(f => {
+      const key = getPropKey(f);
+      const isActive = activeProposedLayers.has(key);
+      const row = $(`.prop-route-row[data-prop-key="${key}"]`);
+      const rowCb = $(`#prop-cb-${key}`);
+      if (row) row.classList.toggle('active', isActive);
+      if (rowCb) rowCb.checked = isActive;
+    });
+  }
 
   function syncProposedMasterCheckboxes() {
-    const eFeatures = D.propuesta.features.filter(f => f.properties.sector === 5);
-    const fFeatures = D.propuesta.features.filter(f => f.properties.sector === 6);
-
-    const activeE = eFeatures.filter(f => activeProposedLayers.has(getPropKey(f))).length;
-    const cbE = $('#L-E');
-    if (cbE) {
-      if (activeE === eFeatures.length) {
-        cbE.checked = true; cbE.indeterminate = false;
-      } else if (activeE > 0) {
-        cbE.checked = false; cbE.indeterminate = true;
-      } else {
-        cbE.checked = false; cbE.indeterminate = false;
-      }
-    }
-
-    const activeF = fFeatures.filter(f => activeProposedLayers.has(getPropKey(f))).length;
-    const cbF = $('#L-F');
-    if (cbF) {
-      if (activeF === fFeatures.length) {
-        cbF.checked = true; cbF.indeterminate = false;
-      } else if (activeF > 0) {
-        cbF.checked = false; cbF.indeterminate = true;
-      } else {
-        cbF.checked = false; cbF.indeterminate = false;
-      }
-    }
-
-    const btnClear = $('#btnClearProp');
-    if (btnClear) {
-      if (activeProposedLayers.size > 0) {
-        btnClear.style.display = '';
-        btnClear.textContent = activeProposedLayers.size > 1 ? `Limpiar (${activeProposedLayers.size})` : 'Limpiar';
-      } else {
-        btnClear.style.display = 'none';
-      }
-    }
-
+    syncSingleProposedSectorUI(1, '#L-A', '#propASubtxt', TOTAL_STOPS_A);
+    syncSingleProposedSectorUI(5, '#L-E', '#propESubtxt', TOTAL_STOPS_E);
+    syncSingleProposedSectorUI(6, '#L-F', '#propFSubtxt', TOTAL_STOPS_F);
     checkAnyActiveLayers();
-    syncStopRamalsWithActiveRoutes(false);
     updateMapStops();
   }
 
-  function toggleProposed(key, shouldZoom = true) {
+  function toggleProposed(key, shouldZoom = false) {
     const f = D.propuesta.features.find(x => getPropKey(x) === key);
     if (!f) return;
-    const rowEl = $(`#legend .lg-row[data-key="${key}"]`);
 
     if (activeProposedLayers.has(key)) {
-      // DESACTIVAR
+      // DESACTIVAR RECORRIDO Y SUS PARADAS VINCULADAS
       const item = activeProposedLayers.get(key);
       lPropHighlights.removeLayer(item.grp);
       activeProposedLayers.delete(key);
-      if (rowEl) rowEl.classList.remove('active');
       if (activeInfoLayer === item.grp) resetInfo();
     } else {
-      // ACTIVAR
+      // ACTIVAR RECORRIDO Y SUS PARADAS VINCULADAS
       const col = getPropColor(f);
       const casing = L.geoJSON(f, {
         pane: 'propuesta',
@@ -753,62 +649,94 @@
 
       const grp = L.layerGroup([casing, lineLayer]).addTo(lPropHighlights);
       activeProposedLayers.set(key, { grp, casing, lineLayer, feat: f, key });
-      if (rowEl) rowEl.classList.add('active');
 
       if (shouldZoom) {
         map.fitBounds(lineLayer.getBounds(), { padding: [40, 40], maxZoom: 15 });
       }
 
-      lineLayer.on('click', () => {
-        toggleProposed(key, false);
-      });
+      const realStopsCount = getRealStopsForRoute(key).length;
+      const unReq = UNIDADES_OPTIMAS[key] || Math.max(1, Math.round(f.properties.Longitud / 2.5));
+      const showRouteInfo = () => {
+        setInfo(`<h5>Línea ${f.properties.Linea} · ${f.properties.Recorrido}</h5>
+          <div class="m">Propuesta Sector ${f.properties.sector} · Longitud: <b>${fmt(f.properties.Longitud, 2)} km</b> (ida y vuelta)<br>
+          Paradas vinculadas: <b>${realStopsCount} paradas reales</b> · Flota proyectada: <b>${unReq} unidades</b>.</div>`, grp);
+      };
+
+      lineLayer.on('click', showRouteInfo);
       lineLayer.on('mouseover', () => lineLayer.setStyle({ weight: 8 }));
       lineLayer.on('mouseout', () => lineLayer.setStyle({ weight: 5.5 }));
 
-      // Info card
-      const unReq = UNIDADES_OPTIMAS[key] || Math.max(1, Math.round(f.properties.Longitud / 2.5));
-      setInfo(`<h5>Línea ${f.properties.Linea} · ${f.properties.Recorrido}</h5>
-        <div class="m">Propuesta Sector ${f.properties.sector} · Longitud: <b>${fmt(f.properties.Longitud, 2)} km</b> (ida y vuelta)<br>
-        Flota proyectada: <b>${unReq} unidades</b> para frecuencia regular.</div>`, grp);
+      showRouteInfo();
     }
 
     syncProposedMasterCheckboxes();
     Flow.refresh();
   }
 
-  // Renderizar listado de la leyenda propuesta
-  function renderProposedList() {
-    const container = $('#legend');
+  function setProposedSectorAll(sectorNum, enabled) {
+    D.propuesta.features.filter(f => f.properties.sector === sectorNum).forEach(f => {
+      const key = getPropKey(f);
+      const isActive = activeProposedLayers.has(key);
+      if (enabled && !isActive) {
+        toggleProposed(key, false);
+      } else if (!enabled && isActive) {
+        toggleProposed(key, false);
+      }
+    });
+    if (!enabled) checkAnyActiveLayers();
+  }
+
+  function renderProposedSectorList(sectorNum, containerId) {
+    const container = $(containerId);
     if (!container) return;
-    const rows = [];
-    D.propuesta.features.forEach(f => {
+    const feats = D.propuesta.features.filter(f => f.properties.sector === sectorNum);
+    container.innerHTML = feats.map(f => {
       const key = getPropKey(f);
       const c = getPropColor(f);
       const isActive = activeProposedLayers.has(key);
-      const realStopsCount = getRealStopsForRoute(key).length;
-      const badgeStops = realStopsCount > 0 ? `<span class="badge-stops-pill" title="Cuenta con ${realStopsCount} paradas reales relevadas (paradasLineaE.geojson)">🚏 ${realStopsCount} paradas</span>` : '';
-      rows.push(`<div class="lg-row ${isActive ? 'active' : ''}" data-key="${key}" data-s="${f.properties.sector}" data-fid="${f.properties.fid}">
-        <i style="background:${c}"></i>
-        <span style="flex:1;">Línea ${f.properties.Linea} · ${f.properties.Recorrido} ${badgeStops}</span>
-        <small style="color:#667085;font-variant-numeric:tabular-nums;">${fmt(f.properties.Longitud, 1)} km</small>
-      </div>`);
+      const stopsCount = getRealStopsForRoute(key).length;
+      return `
+        <div class="sec-item-row prop-route-row ${isActive ? 'active' : ''}" data-prop-key="${key}" data-sec="${sectorNum}">
+          <input type="checkbox" class="sec-item-cb" id="prop-cb-${key}" ${isActive ? 'checked' : ''}>
+          <i class="sec-item-sw" style="background:${c}"></i>
+          <div class="prop-route-info">
+            <span class="prop-route-title">${f.properties.Recorrido}</span>
+            <div class="prop-route-meta">
+              <span class="badge-stops-pill compact" title="${stopsCount} paradas reales vinculadas">🚏 ${stopsCount} paradas</span>
+              <span class="prop-route-km">${fmt(f.properties.Longitud, 1)} km</span>
+            </div>
+          </div>
+          <button type="button" class="sec-item-zoom" title="Enfocar recorrido ${f.properties.Recorrido}">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
+        </div>
+      `;
+    }).join('');
+
+    container.addEventListener('click', e => {
+      const zoomBtn = e.target.closest('.sec-item-zoom');
+      const row = e.target.closest('.prop-route-row');
+      if (!row) return;
+      const key = row.dataset.propKey;
+      if (zoomBtn) {
+        e.stopPropagation();
+        if (!activeProposedLayers.has(key)) {
+          toggleProposed(key, true);
+        } else {
+          const item = activeProposedLayers.get(key);
+          if (item && item.lineLayer) {
+            map.fitBounds(item.lineLayer.getBounds(), { padding: [40, 40], maxZoom: 15 });
+          }
+        }
+        return;
+      }
+      toggleProposed(key, false);
     });
-    container.innerHTML = rows.join('');
   }
 
-  renderProposedList();
-
-  $('#legend')?.addEventListener('click', e => {
-    const r = e.target.closest('.lg-row');
-    if (!r) return;
-    const key = r.dataset.key;
-    toggleProposed(key);
-  });
-
-  $('#btnClearProp')?.addEventListener('click', () => {
-    [...activeProposedLayers.keys()].forEach(k => toggleProposed(k, false));
-    resetInfo();
-  });
+  renderProposedSectorList(1, '#propAList');
+  renderProposedSectorList(5, '#propEList');
+  renderProposedSectorList(6, '#propFList');
 
   /* ---- Partículas de sentido de circulación (siguen el orden de vértices de cada trazo) ---- */
   const Flow = (() => {
@@ -1072,7 +1000,6 @@
       });
     }
   };
-  bind('#L-afectados', lActAfectados);
   bind('#L-actuales', lAct);
   bind('#L-cob', lCob);
 
@@ -1106,125 +1033,68 @@
   $('#btnSecNone')?.addEventListener('click', () => setAllSectors(false));
   $('#btnSecPiloto')?.addEventListener('click', () => setPilotSectors());
 
-  // Toggle master para Línea E (Sector 5)
+  // Sector 1 · Propuesta Línea A (recorridos + paradas vinculadas)
+  $('#L-A')?.addEventListener('change', e => {
+    const isChecked = e.target.checked;
+    e.target.indeterminate = false;
+    setProposedSectorAll(1, isChecked);
+  });
+
+  $('#btnTogglePropASub')?.addEventListener('click', e => {
+    e.stopPropagation();
+    const panel = $('#propASubpanel');
+    const btn = $('#btnTogglePropASub');
+    const txt = $('#txtTogglePropASub');
+    if (!panel) return;
+    const nextCollapsed = panel.classList.toggle('collapsed');
+    if (btn) btn.classList.toggle('collapsed', nextCollapsed);
+    if (txt) txt.textContent = nextCollapsed ? 'Desplegar' : 'Contraer';
+  });
+
+  $('#btnPropAAll')?.addEventListener('click', () => setProposedSectorAll(1, true));
+  $('#btnPropANone')?.addEventListener('click', () => setProposedSectorAll(1, false));
+
+  // Sector 5 · Propuesta Línea E (recorridos + paradas vinculadas)
   $('#L-E')?.addEventListener('change', e => {
     const isChecked = e.target.checked;
     e.target.indeterminate = false;
-    D.propuesta.features.filter(f => f.properties.sector === 5).forEach(f => {
-      const key = getPropKey(f);
-      if (isChecked && !activeProposedLayers.has(key)) {
-        toggleProposed(key, false);
-      } else if (!isChecked && activeProposedLayers.has(key)) {
-        toggleProposed(key, false);
-      }
-    });
-    checkAnyActiveLayers();
+    setProposedSectorAll(5, isChecked);
   });
 
-  // Toggle master y controles para Paradas Reales Línea E (paradasLineaE.geojson)
-  $('#L-paradas-e')?.addEventListener('change', e => {
-    const isChecked = e.target.checked;
-    e.target.indeterminate = false;
-    if (isChecked) {
-      stopsManualOverrideE = false;
-      syncLineStopsWithActiveRoutes('E', true);
-    } else {
-      stopsManualOverrideE = true;
-      LINEA_E_ROUTES.forEach(r => activeStopRamals.delete(r.key));
-    }
-    updateMapStops();
-    checkAnyActiveLayers();
-  });
-
-  $('#btnToggleStopsSub')?.addEventListener('click', e => {
+  $('#btnTogglePropESub')?.addEventListener('click', e => {
     e.stopPropagation();
-    const panel = $('#stopsSubpanel');
-    const btn = $('#btnToggleStopsSub');
-    const txt = $('#txtToggleStopsSub');
+    const panel = $('#propESubpanel');
+    const btn = $('#btnTogglePropESub');
+    const txt = $('#txtTogglePropESub');
     if (!panel) return;
     const nextCollapsed = panel.classList.toggle('collapsed');
     if (btn) btn.classList.toggle('collapsed', nextCollapsed);
-    if (txt) txt.textContent = nextCollapsed ? 'Ramales' : 'Contraer';
+    if (txt) txt.textContent = nextCollapsed ? 'Desplegar' : 'Contraer';
   });
 
-  $('#btnStopsAll')?.addEventListener('click', () => {
-    stopsManualOverrideE = true;
-    LINEA_E_ROUTES.forEach(r => activeStopRamals.add(r.key));
-    updateMapStops();
-  });
+  $('#btnPropEAll')?.addEventListener('click', () => setProposedSectorAll(5, true));
+  $('#btnPropENone')?.addEventListener('click', () => setProposedSectorAll(5, false));
 
-  $('#btnStopsSync')?.addEventListener('click', () => {
-    stopsManualOverrideE = false;
-    syncLineStopsWithActiveRoutes('E', true);
-    updateMapStops();
-  });
-
-  $('#btnStopsNone')?.addEventListener('click', () => {
-    stopsManualOverrideE = true;
-    LINEA_E_ROUTES.forEach(r => activeStopRamals.delete(r.key));
-    updateMapStops();
-    checkAnyActiveLayers();
-  });
-
-  // Toggle master y controles para Paradas Reales Línea F (ParadasLineaF.geojson)
-  $('#L-paradas-f')?.addEventListener('change', e => {
-    const isChecked = e.target.checked;
-    e.target.indeterminate = false;
-    if (isChecked) {
-      stopsManualOverrideF = false;
-      syncLineStopsWithActiveRoutes('F', true);
-    } else {
-      stopsManualOverrideF = true;
-      LINEA_F_ROUTES.forEach(r => activeStopRamals.delete(r.key));
-    }
-    updateMapStops();
-    checkAnyActiveLayers();
-  });
-
-  $('#btnToggleStopsFSub')?.addEventListener('click', e => {
-    e.stopPropagation();
-    const panel = $('#stopsFSubpanel');
-    const btn = $('#btnToggleStopsFSub');
-    const txt = $('#txtToggleStopsFSub');
-    if (!panel) return;
-    const nextCollapsed = panel.classList.toggle('collapsed');
-    if (btn) btn.classList.toggle('collapsed', nextCollapsed);
-    if (txt) txt.textContent = nextCollapsed ? 'Ramales' : 'Contraer';
-  });
-
-  $('#btnStopsFAll')?.addEventListener('click', () => {
-    stopsManualOverrideF = true;
-    LINEA_F_ROUTES.forEach(r => activeStopRamals.add(r.key));
-    updateMapStops();
-  });
-
-  $('#btnStopsFSync')?.addEventListener('click', () => {
-    stopsManualOverrideF = false;
-    syncLineStopsWithActiveRoutes('F', true);
-    updateMapStops();
-  });
-
-  $('#btnStopsFNone')?.addEventListener('click', () => {
-    stopsManualOverrideF = true;
-    LINEA_F_ROUTES.forEach(r => activeStopRamals.delete(r.key));
-    updateMapStops();
-    checkAnyActiveLayers();
-  });
-
-  // Toggle master para Línea F (Sector 6)
+  // Sector 6 · Propuesta Línea F (recorridos + paradas vinculadas)
   $('#L-F')?.addEventListener('change', e => {
     const isChecked = e.target.checked;
     e.target.indeterminate = false;
-    D.propuesta.features.filter(f => f.properties.sector === 6).forEach(f => {
-      const key = getPropKey(f);
-      if (isChecked && !activeProposedLayers.has(key)) {
-        toggleProposed(key, false);
-      } else if (!isChecked && activeProposedLayers.has(key)) {
-        toggleProposed(key, false);
-      }
-    });
-    checkAnyActiveLayers();
+    setProposedSectorAll(6, isChecked);
   });
+
+  $('#btnTogglePropFSub')?.addEventListener('click', e => {
+    e.stopPropagation();
+    const panel = $('#propFSubpanel');
+    const btn = $('#btnTogglePropFSub');
+    const txt = $('#txtTogglePropFSub');
+    if (!panel) return;
+    const nextCollapsed = panel.classList.toggle('collapsed');
+    if (btn) btn.classList.toggle('collapsed', nextCollapsed);
+    if (txt) txt.textContent = nextCollapsed ? 'Desplegar' : 'Contraer';
+  });
+
+  $('#btnPropFAll')?.addEventListener('click', () => setProposedSectorAll(6, true));
+  $('#btnPropFNone')?.addEventListener('click', () => setProposedSectorAll(6, false));
 
   document.querySelectorAll('input[id^="L-"]').forEach(c => {
     c.checked = false;
