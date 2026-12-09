@@ -6,3 +6,6 @@ Thumbs.db
 users.json
 .auth_secret
 auth_audit.jsonl
+node_modules/
+.netlify/
+

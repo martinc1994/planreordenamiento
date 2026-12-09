@@ -1,2 +1,8 @@
 [build]
   publish = "web"
+  functions = "netlify/functions"
+
+[[edge_functions]]
+  function = "auth-guard"
+  path = "/*"
+  excludedPath = ["/api/*", "/assets/*", "/.netlify/*"]
