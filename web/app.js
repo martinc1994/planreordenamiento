@@ -18,23 +18,31 @@
   }
   const secNum = f => parseInt(f.properties.Name.split(' ')[1], 10);
   const secs = D.sectores.features.slice().sort((a, b) => secNum(a) - secNum(b));
-  const S1 = D.stats[1], S5 = D.stats[5], S6 = D.stats[6];
+  const S1 = D.stats[1], S2 = D.stats[2], S3 = D.stats[3], S5 = D.stats[5], S6 = D.stats[6];
   const LETTER = 'ABCDEFG';
   const short = s => s.replace('Linea ', 'L');
 
   // Unidades óptimas para frecuencias según plan (frecuencias ideales)
   const UNIDADES_OPTIMAS = {
-    'A-1': 9, // San Ramon
-    'A-2': 6, // Colombres-Costanera
-    'A-3': 6, // B° Obispo Piedrabuena
-    'A-4': 8, // El Molino
-    'E-1': 9, // Manantial Sur
-    'E-2': 9, // San Alberto
-    'E-3': 7, // B° Terán (no contemplado en flota prioritaria)
-    'E-4': 7, // 11 de Marzo
-    'F-1': 9, // Mercofrut Autopista
-    'F-2': 8, // Villa Amalia / San Cayetano
-    'F-3': 9  // Villa Angelina
+    'A-1': 9,  // San Ramon
+    'A-2': 6,  // Colombres-Costanera
+    'A-3': 6,  // B° Obispo Piedrabuena
+    'A-4': 8,  // El Molino
+    'B-5': 10, // El Bosque-Lola Mora
+    'B-6': 8,  // Kennedy
+    'B-7': 7,  // Municipal
+    'B-8': 7,  // Mitre
+    'C-9': 10, // Oeste x Dean Funes-Aget
+    'C-10': 10,// Oeste x 25-Oconnor
+    'C-11': 8, // San Martin por Poviña
+    'C-12': 9, // Agrimensor
+    'E-1': 9,  // Manantial Sur
+    'E-2': 9,  // San Alberto
+    'E-3': 7,  // B° Terán (no contemplado en flota prioritaria)
+    'E-4': 7,  // 11 de Marzo
+    'F-1': 9,  // Mercofrut Autopista
+    'F-2': 8,  // Villa Amalia / San Cayetano
+    'F-3': 9   // Villa Angelina
   };
 
   /* ---------- HERO KPIs & TABLAS DE SECTORES (INDEX) ---------- */
@@ -84,11 +92,13 @@
   if ($('#bufTxt')) $('#bufTxt').textContent = D.buffer;
 
   if ($('#tblProp')) {
-    const propSectors = [[1, S1], [5, S5], [6, S6]].filter(([, S]) => Boolean(S));
+    const propSectors = [1, 2, 3, 4, 5, 6, 7]
+      .map(n => [n, D.stats[n]])
+      .filter(([, S]) => Boolean(S));
     $('#tblProp').innerHTML = '<thead><tr><th>Sector</th><th>Línea</th><th>Recorrido</th><th>Longitud (km)</th><th>Unidades Requeridas (flota)</th></tr></thead><tbody>' +
       propSectors.map(([n, S]) => {
-        const lnLetter = n === 1 ? 'A' : n === 5 ? 'E' : 'F';
-        const tagCls = n === 1 ? 'a' : n === 5 ? 'e' : 'f';
+        const lnLetter = LETTER[n - 1];
+        const tagCls = lnLetter.toLowerCase();
         let totUnidades = 0;
         const rows = S.recorridos.map((r, i) => {
           const feat = D.propuesta.features.find(f => f.properties.sector === n && f.properties.Recorrido === r.Recorrido);
@@ -171,9 +181,15 @@
   ['sectores', 'actuales', 'afectados', 'cobertura', 'propuesta', 'highlight'].forEach((p, i) => { map.createPane(p); map.getPane(p).style.zIndex = 400 + i * 10; });
 
   const LINE_PAL = { 'Linea 1': '#b45309', 'Linea 3': '#7c3aed', 'Linea 4': '#0891b2', 'Linea 5': '#ea580c', 'Linea 6': '#be185d', 'Linea 7': '#15803d', 'Linea 8': '#1d4ed8', 'Linea 9': '#9333ea', 'Linea 10': '#a16207', 'Linea 11': '#0f766e', 'Linea 12': '#b91c1c', 'Linea 17': '#4d7c0f', 'Linea 18': '#c026d3', 'Linea 19': '#047857' };
-  const A_COL = ['#0284c7', '#0d9488', '#2563eb', '#0369a1'];
-  const E_COL = ['#0066ff', '#7c3aed', '#0891b2', '#0b2a6f'];
-  const F_COL = ['#e4572e', '#c2185b', '#d97706'];
+  // Paleta diferenciada de 7 familias cromáticas (Sectores 1 a 7 · Líneas A a G)
+  const A_COL = ['#db2777', '#be185d', '#e11d48', '#f43f5e']; // Sector 1 · Línea A (Magenta / Fucsia)
+  const B_COL = ['#16a34a', '#15803d', '#65a30d', '#22c55e']; // Sector 2 · Línea B (Verde Esmeralda)
+  const C_COL = ['#d97706', '#b45309', '#ca8a04', '#eab308']; // Sector 3 · Línea C (Ámbar / Dorado)
+  const D_COL = ['#7c3aed', '#6d28d9', '#9333ea', '#a855f7']; // Sector 4 · Línea D (Violeta / Púrpura)
+  const E_COL = ['#0066ff', '#1d4ed8', '#0284c7', '#1e3a8a']; // Sector 5 · Línea E (Azul Cobalto)
+  const F_COL = ['#ea580c', '#dc2626', '#c2410c', '#f97316']; // Sector 6 · Línea F (Naranja / Rojo Coral)
+  const G_COL = ['#0d9488', '#0f766e', '#0891b2', '#14b8a6']; // Sector 7 · Línea G (Turquesa / Teal)
+  const SECTOR_ROUTE_COLORS = { 1: A_COL, 2: B_COL, 3: C_COL, 4: D_COL, 5: E_COL, 6: F_COL, 7: G_COL };
   const GRIS = '#94a3b8';
   const DEFAULT_TIP = '<b>Tip:</b> tocá una línea o un sector para ver sus datos.';
   let activeInfoLayer = null;
@@ -189,13 +205,13 @@
 
   // ---------- SECTORES: GESTIÓN DIFERENCIADA (SECTORES 1 A 7) ----------
   const SEC_PALETTE = {
-    1: { fill: '#0284c7', border: '#94a3b8' }, // Sector 1 · Línea A
-    2: { fill: '#16a34a', border: '#94a3b8' }, // Sector 2 · Línea B
-    3: { fill: '#ca8a04', border: '#94a3b8' }, // Sector 3 · Línea C
-    4: { fill: '#9333ea', border: '#94a3b8' }, // Sector 4 · Línea D
-    5: { fill: '#0066ff', border: '#64748b' }, // Sector 5 · Línea E (Piloto)
-    6: { fill: '#e4572e', border: '#64748b' }, // Sector 6 · Línea F (Piloto)
-    7: { fill: '#0d9488', border: '#94a3b8' }  // Sector 7 · Línea G
+    1: { fill: '#db2777', border: '#9d174d' }, // Sector 1 · Línea A (Magenta)
+    2: { fill: '#16a34a', border: '#166534' }, // Sector 2 · Línea B (Verde)
+    3: { fill: '#d97706', border: '#92400e' }, // Sector 3 · Línea C (Ámbar)
+    4: { fill: '#7c3aed', border: '#5b21b6' }, // Sector 4 · Línea D (Violeta)
+    5: { fill: '#0066ff', border: '#1d4ed8' }, // Sector 5 · Línea E (Azul · Piloto)
+    6: { fill: '#ea580c', border: '#c2410c' }, // Sector 6 · Línea F (Naranja · Piloto)
+    7: { fill: '#0d9488', border: '#115e59' }  // Sector 7 · Línea G (Turquesa)
   };
 
   const lSectGroup = L.layerGroup().addTo(map);
@@ -420,16 +436,30 @@
 
   const getPropKey = f => `${f.properties.Linea}-${f.properties.fid}`;
   const getPropColor = f => {
-    const pal = f.properties.sector === 1 ? A_COL : f.properties.sector === 5 ? E_COL : F_COL;
+    const pal = SECTOR_ROUTE_COLORS[f.properties.sector] || E_COL;
     return pal[(f.properties.fid - 1) % pal.length];
   };
 
-  // ---------- PARADAS REALES DE LA PROPUESTA (LÍNEA A · SECTOR 1, LÍNEA E · SECTOR 5, LÍNEA F · SECTOR 6) ----------
+  // ---------- PARADAS REALES DE LA PROPUESTA (LÍNEAS A, B, C, E, F) ----------
   const LINEA_A_ROUTES = [
     { key: 'A-1', linea: 'A', sector: 1, ramal: 'San Ramon', label: 'San Ramón', color: A_COL[0], sourceFile: 'ParadasLineaAsector1.geojson' },
     { key: 'A-2', linea: 'A', sector: 1, ramal: 'Colombres-Costanera', label: 'Colombres-Costanera', color: A_COL[1], sourceFile: 'ParadasLineaAsector1.geojson' },
     { key: 'A-3', linea: 'A', sector: 1, ramal: 'B Obispo Piedrabuena', label: 'B° Obispo Piedrabuena', color: A_COL[2], sourceFile: 'ParadasLineaAsector1.geojson' },
     { key: 'A-4', linea: 'A', sector: 1, ramal: 'El Molino', label: 'El Molino', color: A_COL[3], sourceFile: 'ParadasLineaAsector1.geojson' }
+  ];
+
+  const LINEA_B_ROUTES = [
+    { key: 'B-5', linea: 'B', sector: 2, ramal: 'El Bosque/Lola Mora', label: 'El Bosque-Lola Mora', color: B_COL[0], sourceFile: 'ParadasLineaB.geojson' },
+    { key: 'B-6', linea: 'B', sector: 2, ramal: 'Kennedy', label: 'Kennedy', color: B_COL[1], sourceFile: 'ParadasLineaB.geojson' },
+    { key: 'B-7', linea: 'B', sector: 2, ramal: 'B Municipal', label: 'Municipal', color: B_COL[2], sourceFile: 'ParadasLineaB.geojson' },
+    { key: 'B-8', linea: 'B', sector: 2, ramal: 'Mitre', label: 'Mitre', color: B_COL[3], sourceFile: 'ParadasLineaB.geojson' }
+  ];
+
+  const LINEA_C_ROUTES = [
+    { key: 'C-9',  linea: 'C', sector: 3, ramal: 'Oeste x Dean Funes/AGET', label: 'Oeste x Dean Funes-Aget', color: C_COL[0], sourceFile: 'ParadasLineaC.geojson' },
+    { key: 'C-10', linea: 'C', sector: 3, ramal: 'Oeste x 25/O connor', label: 'Oeste x 25-Oconnor', color: C_COL[1], sourceFile: 'ParadasLineaC.geojson' },
+    { key: 'C-11', linea: 'C', sector: 3, ramal: 'B San Martin x Poviña', label: 'San Martin por Poviña', color: C_COL[2], sourceFile: 'ParadasLineaC.geojson' },
+    { key: 'C-12', linea: 'C', sector: 3, ramal: 'Agrimensor', label: 'Agrimensor', color: C_COL[3], sourceFile: 'ParadasLineaC.geojson' }
   ];
 
   const LINEA_E_ROUTES = [
@@ -445,7 +475,13 @@
     { key: 'F-3', linea: 'F', sector: 6, ramal: 'Villa Angelina', label: 'Villa Angelina', color: F_COL[2], sourceFile: 'ParadasLineaF.geojson' }
   ];
 
-  const ALL_REAL_STOP_ROUTES = [...LINEA_A_ROUTES, ...LINEA_E_ROUTES, ...LINEA_F_ROUTES];
+  const ALL_REAL_STOP_ROUTES = [
+    ...LINEA_A_ROUTES,
+    ...LINEA_B_ROUTES,
+    ...LINEA_C_ROUTES,
+    ...LINEA_E_ROUTES,
+    ...LINEA_F_ROUTES
+  ];
 
   function normalizeRamalName(s) {
     return (s || '').toLowerCase().replace(/°/g, '').replace(/\s+/g, ' ').trim();
@@ -472,14 +508,41 @@
 
   const lMapStopsGroup = L.layerGroup().addTo(map);
   let isSimActive = false;
+  let showMapStops = true;
+
+  const StopsToggle = L.Control.extend({
+    options: { position: 'topleft' },
+    onAdd() {
+      const b = L.DomUtil.create('button', 'flow-toggle on');
+      b.type = 'button';
+      b.id = 'stopsToggle';
+      b.innerHTML = '<span class="fdot"></span><span class="ftxt">Paradas: activadas</span>';
+      b.title = 'Mostrar u ocultar las paradas de todos los recorridos activos';
+      L.DomEvent.disableClickPropagation(b);
+      b.addEventListener('click', () => {
+        showMapStops = !showMapStops;
+        b.classList.toggle('on', showMapStops);
+        b.querySelector('.ftxt').textContent = 'Paradas: ' + (showMapStops ? 'activadas' : 'desactivadas');
+        updateMapStops();
+      });
+      return b;
+    }
+  });
+  const stopsToggleBtn = new StopsToggle().addTo(map).getContainer();
+  stopsToggleBtn.style.display = 'none';
 
   const TOTAL_STOPS_A = LINEA_A_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
+  const TOTAL_STOPS_B = LINEA_B_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
+  const TOTAL_STOPS_C = LINEA_C_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
   const TOTAL_STOPS_E = LINEA_E_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
   const TOTAL_STOPS_F = LINEA_F_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
 
   function updateMapStops() {
     lMapStopsGroup.clearLayers();
-    if (isSimActive || activeProposedLayers.size === 0) return;
+    if (stopsToggleBtn) {
+      stopsToggleBtn.style.display = (!isSimActive && activeProposedLayers.size > 0) ? '' : 'none';
+    }
+    if (isSimActive || !showMapStops || activeProposedLayers.size === 0) return;
 
     // Agrupar por coordenada para conservar todos los ramales activos (E y F) y sus secuencias cuando comparten parada
     const grouped = new Map();
@@ -552,8 +615,9 @@
         const typeCls = isRefugio ? 'refugio' : 'simple';
         const uniqueLines = [...new Set(g.entries.map(e => e.linea))];
         const lineBadges = uniqueLines.map(ln => {
-          const cls = ln === 'A' ? 'a' : ln === 'F' ? 'f' : 'e';
-          const sec = ln === 'A' ? 1 : ln === 'F' ? 6 : 5;
+          const idx = LETTER.indexOf(ln);
+          const sec = idx >= 0 ? idx + 1 : 5;
+          const cls = (ln || 'e').toLowerCase();
           return `<span class="tag ${cls}">Línea ${ln} · Sector ${sec}</span>`;
         }).join(' ');
         const ramalDetails = g.entries.map(e =>
@@ -617,6 +681,8 @@
 
   function syncProposedMasterCheckboxes() {
     syncSingleProposedSectorUI(1, '#L-A', '#propASubtxt', TOTAL_STOPS_A);
+    syncSingleProposedSectorUI(2, '#L-B', '#propBSubtxt', TOTAL_STOPS_B);
+    syncSingleProposedSectorUI(3, '#L-C', '#propCSubtxt', TOTAL_STOPS_C);
     syncSingleProposedSectorUI(5, '#L-E', '#propESubtxt', TOTAL_STOPS_E);
     syncSingleProposedSectorUI(6, '#L-F', '#propFSubtxt', TOTAL_STOPS_F);
     checkAnyActiveLayers();
@@ -735,6 +801,8 @@
   }
 
   renderProposedSectorList(1, '#propAList');
+  renderProposedSectorList(2, '#propBList');
+  renderProposedSectorList(3, '#propCList');
   renderProposedSectorList(5, '#propEList');
   renderProposedSectorList(6, '#propFList');
 
@@ -1053,6 +1121,48 @@
 
   $('#btnPropAAll')?.addEventListener('click', () => setProposedSectorAll(1, true));
   $('#btnPropANone')?.addEventListener('click', () => setProposedSectorAll(1, false));
+
+  // Sector 2 · Propuesta Línea B (recorridos + paradas vinculadas)
+  $('#L-B')?.addEventListener('change', e => {
+    const isChecked = e.target.checked;
+    e.target.indeterminate = false;
+    setProposedSectorAll(2, isChecked);
+  });
+
+  $('#btnTogglePropBSub')?.addEventListener('click', e => {
+    e.stopPropagation();
+    const panel = $('#propBSubpanel');
+    const btn = $('#btnTogglePropBSub');
+    const txt = $('#txtTogglePropBSub');
+    if (!panel) return;
+    const nextCollapsed = panel.classList.toggle('collapsed');
+    if (btn) btn.classList.toggle('collapsed', nextCollapsed);
+    if (txt) txt.textContent = nextCollapsed ? 'Desplegar' : 'Contraer';
+  });
+
+  $('#btnPropBAll')?.addEventListener('click', () => setProposedSectorAll(2, true));
+  $('#btnPropBNone')?.addEventListener('click', () => setProposedSectorAll(2, false));
+
+  // Sector 3 · Propuesta Línea C (recorridos + paradas vinculadas)
+  $('#L-C')?.addEventListener('change', e => {
+    const isChecked = e.target.checked;
+    e.target.indeterminate = false;
+    setProposedSectorAll(3, isChecked);
+  });
+
+  $('#btnTogglePropCSub')?.addEventListener('click', e => {
+    e.stopPropagation();
+    const panel = $('#propCSubpanel');
+    const btn = $('#btnTogglePropCSub');
+    const txt = $('#txtTogglePropCSub');
+    if (!panel) return;
+    const nextCollapsed = panel.classList.toggle('collapsed');
+    if (btn) btn.classList.toggle('collapsed', nextCollapsed);
+    if (txt) txt.textContent = nextCollapsed ? 'Desplegar' : 'Contraer';
+  });
+
+  $('#btnPropCAll')?.addEventListener('click', () => setProposedSectorAll(3, true));
+  $('#btnPropCNone')?.addEventListener('click', () => setProposedSectorAll(3, false));
 
   // Sector 5 · Propuesta Línea E (recorridos + paradas vinculadas)
   $('#L-E')?.addEventListener('change', e => {
@@ -3008,6 +3118,7 @@ RESULTADOS DEL MODELO PREDICTIVO (MÉTRICAS PARA LA DIRECTIVA):
       msgBox.style.display = 'block';
       clearTimeout(showModalMsg._t);
       showModalMsg._t = setTimeout(() => { msgBox.style.display = 'none'; }, 4500);
+      
     }
 
     function escapeHtml(s) {

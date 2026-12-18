@@ -3997,23 +3997,21 @@ body.visor-page {
 
 /* =======================================================
    TARJETAS UNIFICADAS POR SECTOR (RECORRIDOS + PARADAS)
+   Paleta diferenciada para los 7 sectores (Líneas A a G)
    ======================================================= */
-.tag.a {
-  background: #e0f2fe;
-  color: #0369a1;
-}
+.tag.a { background: #fce7f3; color: #be185d; }
+.tag.b { background: #dcfce7; color: #15803d; }
+.tag.c { background: #fef3c7; color: #b45309; }
+.tag.d { background: #f3e8ff; color: #6d28d9; }
+.tag.g { background: #ccfbf1; color: #0f766e; }
 
-.prop-sector-card.prop-a-card {
-  border-left: 3px solid #0284c7;
-}
-
-.prop-sector-card.prop-e-card {
-  border-left: 3px solid #0066ff;
-}
-
-.prop-sector-card.prop-f-card {
-  border-left: 3px solid #e4572e;
-}
+.prop-sector-card.prop-a-card { border-left: 3px solid #db2777; }
+.prop-sector-card.prop-b-card { border-left: 3px solid #16a34a; }
+.prop-sector-card.prop-c-card { border-left: 3px solid #d97706; }
+.prop-sector-card.prop-d-card { border-left: 3px solid #7c3aed; }
+.prop-sector-card.prop-e-card { border-left: 3px solid #0066ff; }
+.prop-sector-card.prop-f-card { border-left: 3px solid #ea580c; }
+.prop-sector-card.prop-g-card { border-left: 3px solid #0d9488; }
 
 .prop-route-row {
   align-items: center;

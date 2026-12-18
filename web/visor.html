@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 
 <body class="visor-page">
@@ -112,7 +112,7 @@
           <div class="sectors-control-card prop-sector-card prop-a-card">
             <div class="sectors-master-header">
               <label class="layer layer-sectors-master"><input type="checkbox" id="L-A"><i class="sw"
-                  style="background:#0284c7"></i><span>Línea A<small id="propASubtxt">Sector 1 · 4 recorridos · 243 paradas</small></span></label>
+                  style="background:#db2777"></i><span>Línea A<small id="propASubtxt">Sector 1 · 4 recorridos · 243 paradas</small></span></label>
               <button type="button" class="btn-toggle-sec-sub collapsed" id="btnTogglePropASub" title="Desplegar u ocultar recorridos de Línea A">
                 <span id="txtTogglePropASub">Desplegar</span>
                 <svg class="icon-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
@@ -124,6 +124,42 @@
                 <button type="button" class="btn-sec-action" id="btnPropANone">Limpiar</button>
               </div>
               <div class="sectors-individual-list" id="propAList"></div>
+            </div>
+          </div>
+          <!-- SECTOR 2 · PROPUESTA LÍNEA B (RECORRIDOS + PARADAS VINCULADAS) -->
+          <div class="sectors-control-card prop-sector-card prop-b-card">
+            <div class="sectors-master-header">
+              <label class="layer layer-sectors-master"><input type="checkbox" id="L-B"><i class="sw"
+                  style="background:#16a34a"></i><span>Línea B<small id="propBSubtxt">Sector 2 · 4 recorridos · 252 paradas</small></span></label>
+              <button type="button" class="btn-toggle-sec-sub collapsed" id="btnTogglePropBSub" title="Desplegar u ocultar recorridos de Línea B">
+                <span id="txtTogglePropBSub">Desplegar</span>
+                <svg class="icon-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+            </div>
+            <div class="sectors-subpanel collapsed" id="propBSubpanel">
+              <div class="sectors-quick-bar">
+                <button type="button" class="btn-sec-action" id="btnPropBAll">Todos (4)</button>
+                <button type="button" class="btn-sec-action" id="btnPropBNone">Limpiar</button>
+              </div>
+              <div class="sectors-individual-list" id="propBList"></div>
+            </div>
+          </div>
+          <!-- SECTOR 3 · PROPUESTA LÍNEA C (RECORRIDOS + PARADAS VINCULADAS) -->
+          <div class="sectors-control-card prop-sector-card prop-c-card">
+            <div class="sectors-master-header">
+              <label class="layer layer-sectors-master"><input type="checkbox" id="L-C"><i class="sw"
+                  style="background:#d97706"></i><span>Línea C<small id="propCSubtxt">Sector 3 · 4 recorridos · 261 paradas</small></span></label>
+              <button type="button" class="btn-toggle-sec-sub collapsed" id="btnTogglePropCSub" title="Desplegar u ocultar recorridos de Línea C">
+                <span id="txtTogglePropCSub">Desplegar</span>
+                <svg class="icon-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+            </div>
+            <div class="sectors-subpanel collapsed" id="propCSubpanel">
+              <div class="sectors-quick-bar">
+                <button type="button" class="btn-sec-action" id="btnPropCAll">Todos (4)</button>
+                <button type="button" class="btn-sec-action" id="btnPropCNone">Limpiar</button>
+              </div>
+              <div class="sectors-individual-list" id="propCList"></div>
             </div>
           </div>
           <!-- SECTOR 5 · PROPUESTA LÍNEA E (RECORRIDOS + PARADAS VINCULADAS) -->
@@ -148,7 +184,7 @@
           <div class="sectors-control-card prop-sector-card prop-f-card">
             <div class="sectors-master-header">
               <label class="layer layer-sectors-master"><input type="checkbox" id="L-F"><i class="sw"
-                  style="background:#e4572e"></i><span>Línea F<small id="propFSubtxt">Sector 6 · 3 recorridos · 234 paradas</small></span></label>
+                  style="background:#ea580c"></i><span>Línea F<small id="propFSubtxt">Sector 6 · 3 recorridos · 234 paradas</small></span></label>
               <button type="button" class="btn-toggle-sec-sub collapsed" id="btnTogglePropFSub" title="Desplegar u ocultar recorridos de Línea F">
                 <span id="txtTogglePropFSub">Desplegar</span>
                 <svg class="icon-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
@@ -548,9 +584,9 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="data.js?v=7"></script>
+  <script src="data.js?v=8"></script>
   <script src="relevamientos.js?v=3"></script>
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=16"></script>
 </body>
 
 </html>
