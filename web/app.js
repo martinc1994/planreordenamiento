@@ -46,26 +46,50 @@
   };
 
   /* ---------- HERO KPIs & TABLAS DE SECTORES (INDEX) ---------- */
+  const loadedSectorNums = [1, 2, 3, 4, 5, 6, 7].filter(n => Boolean(D.stats[n]));
+  const totalPropRoutes = (D.propuesta && D.propuesta.features) ? D.propuesta.features.length : 0;
+  const totalPropStops = (D.paradas_propuesta && D.paradas_propuesta.features) ? D.paradas_propuesta.features.length : 0;
+
   if ($('#heroKpis')) {
     const totTrx = 2637500;
     $('#heroKpis').innerHTML = [
-      ['7', 'Sectores en que se divide la ciudad'],
+      [`${loadedSectorNums.length} / ${secs.length}`, 'Sectores cargados con cartografía'],
+      [String(totalPropRoutes), 'Recorridos propuestos georreferenciados'],
+      [int(totalPropStops), 'Paradas reales vinculadas'],
       [int(totTrx), 'Transacciones mensuales analizadas']
     ].map(k => `<div class="kpi reveal"><b>${k[0]}</b><span>${k[1]}</span></div>`).join('');
   }
 
   if ($('#tblSectores') && $('#chartSectores')) {
     const maxTrx = Math.max(...secs.map(f => f.properties.TRX_MES));
-    $('#tblSectores').innerHTML = `<thead><tr><th>Sector</th><th>Línea</th><th>Superficie (km²)</th><th>Transacciones/mes</th><th>Tarjetas/mes</th><th>Trx por km²</th></tr></thead><tbody>` +
+    $('#tblSectores').innerHTML = `<thead><tr><th>Sector</th><th>Línea</th><th>Superficie (km²)</th><th>Transacciones/mes</th><th>Tarjetas/mes</th><th>Trx por km²</th><th>Estado en visor</th></tr></thead><tbody>` +
       secs.map(f => {
-        const n = secNum(f), a = featArea(f), p = f.properties, hl = n === 5 || n === 6;
-        return `<tr class="${hl ? 'hl' : ''}"><td>Sector ${n}${hl ? ' <span class="tag ' + (n === 5 ? 'e' : 'f') + '">piloto</span>' : ''}</td><td>${LETTER[n - 1]}</td><td>${fmt(a, 1)}</td><td>${int(p.TRX_MES)}</td><td>${int(p.TARJ_MES)}</td><td>${int(p.TRX_MES / a)}</td></tr>`;
+        const n = secNum(f), a = featArea(f), p = f.properties;
+        const ln = LETTER[n - 1];
+        const hasProp = Boolean(D.stats[n]);
+        const routeCnt = hasProp ? D.stats[n].recorridos.length : 0;
+        const stopCnt = hasProp && D.paradas_propuesta ? D.paradas_propuesta.features.filter(s => Number(s.properties.sector) === n).length : 0;
+        const statusHtml = hasProp
+          ? `<span class="tag ${ln.toLowerCase()}">${routeCnt} rec. · ${stopCnt} par.</span>`
+          : `<span class="tag l">Pendiente</span>`;
+        return `<tr class="${hasProp ? 'hl' : ''}"><td>Sector ${n}</td><td><span class="tag ${ln.toLowerCase()}">${ln}</span></td><td>${fmt(a, 1)}</td><td>${int(p.TRX_MES)}</td><td>${int(p.TARJ_MES)}</td><td>${int(p.TRX_MES / a)}</td><td>${statusHtml}</td></tr>`;
       }).join('') + '</tbody>';
+
     $('#chartSectores').innerHTML = '<div class="chart-title">Transacciones mensuales por sector</div>' +
       secs.map(f => {
         const n = secNum(f), v = f.properties.TRX_MES;
-        return `<div class="bar-row ${n === 5 || n === 6 ? 'hl' : ''}"><span>Sector ${n} · Línea ${LETTER[n - 1]}</span><div class="track"><div class="fill" data-w="${v / maxTrx * 100}"></div></div><span class="v">${int(v)}</span></div>`;
+        const hasProp = Boolean(D.stats[n]);
+        return `<div class="bar-row ${hasProp ? 'hl' : ''}"><span>Sector ${n} · Línea ${LETTER[n - 1]}</span><div class="track"><div class="fill" data-w="${v / maxTrx * 100}"></div></div><span class="v">${int(v)}</span></div>`;
       }).join('');
+
+    if ($('#sectoresNote')) {
+      const loadedTxt = loadedSectorNums.map(n => `<b>${n} (Línea ${LETTER[n - 1]})</b>`).join(', ');
+      const pendingNums = [1, 2, 3, 4, 5, 6, 7].filter(n => !D.stats[n]);
+      const pendingTxt = pendingNums.length
+        ? ` · Pendientes de incorporación: ${pendingNums.map(n => `Sector ${n} (Línea ${LETTER[n - 1]})`).join(' y ')}.`
+        : ' · Cobertura completa de los 7 sectores.';
+      $('#sectoresNote').innerHTML = `Sectores cargados actualmente en el visor: ${loadedTxt}${pendingTxt}`;
+    }
   }
 
   /* ---------- Comparativa, Tablas, Conclusiones y Animaciones (INDEX) ---------- */
@@ -89,27 +113,35 @@
     };
     $('#compare').innerHTML = mk(S5, 'e', 'E') + mk(S6, 'f', 'F');
   }
-  if ($('#bufTxt')) $('#bufTxt').textContent = D.buffer;
+  if ($('#bufTxt')) $('#bufTxt').textContent = '350';
 
   if ($('#tblProp')) {
-    const propSectors = [1, 2, 3, 4, 5, 6, 7]
-      .map(n => [n, D.stats[n]])
-      .filter(([, S]) => Boolean(S));
-    $('#tblProp').innerHTML = '<thead><tr><th>Sector</th><th>Línea</th><th>Recorrido</th><th>Longitud (km)</th><th>Unidades Requeridas (flota)</th></tr></thead><tbody>' +
-      propSectors.map(([n, S]) => {
-        const lnLetter = LETTER[n - 1];
-        const tagCls = lnLetter.toLowerCase();
-        let totUnidades = 0;
-        const rows = S.recorridos.map((r, i) => {
-          const feat = D.propuesta.features.find(f => f.properties.sector === n && f.properties.Recorrido === r.Recorrido);
-          const fid = feat ? feat.properties.fid : (i + 1);
-          const un = UNIDADES_OPTIMAS[lnLetter + '-' + fid];
-          if (un) totUnidades += un;
-          return `<tr><td>${i === 0 ? 'Sector ' + n : ''}</td><td><span class="tag ${tagCls}">${r.Linea}</span></td><td>${r.Recorrido}</td><td>${fmt(r.Longitud, 2)}</td><td><b>${un !== undefined && un > 0 ? un + ' unidades' : '—'}</b></td></tr>`;
-        }).join('');
-        const totKm = S.recorridos.reduce((a, r) => a + r.Longitud, 0);
-        return rows + `<tr class="hl"><td colspan="3"><b>Total Línea ${lnLetter}</b></td><td><b>${fmt(totKm, 2)}</b></td><td><b>${totUnidades} unidades</b></td></tr>`;
-      }).join('') + '</tbody>';
+    const propSectors = loadedSectorNums.map(n => [n, D.stats[n]]);
+    let grandRoutes = 0, grandStops = 0, grandKm = 0, grandUnits = 0;
+    const bodyHtml = propSectors.map(([n, S]) => {
+      const lnLetter = LETTER[n - 1];
+      const tagCls = lnLetter.toLowerCase();
+      let totUnidades = 0;
+      let totStops = 0;
+      const rows = S.recorridos.map((r, i) => {
+        const feat = D.propuesta.features.find(f => f.properties.sector === n && f.properties.Recorrido === r.Recorrido);
+        const fid = feat ? feat.properties.fid : (i + 1);
+        const routeKey = `${lnLetter}-${fid}`;
+        const un = UNIDADES_OPTIMAS[routeKey];
+        const stopsCnt = D.paradas_propuesta ? D.paradas_propuesta.features.filter(s => s.properties.route_key === routeKey).length : 0;
+        if (un) totUnidades += un;
+        totStops += stopsCnt;
+        return `<tr><td>${i === 0 ? 'Sector ' + n : ''}</td><td><span class="tag ${tagCls}">${r.Linea}</span></td><td>${r.Recorrido}</td><td>${stopsCnt > 0 ? int(stopsCnt) : '—'}</td><td>${fmt(r.Longitud, 2)}</td><td><b>${un !== undefined && un > 0 ? un + ' unidades' : '—'}</b></td></tr>`;
+      }).join('');
+      const totKm = S.recorridos.reduce((a, r) => a + r.Longitud, 0);
+      grandRoutes += S.recorridos.length;
+      grandStops += totStops;
+      grandKm += totKm;
+      grandUnits += totUnidades;
+      return rows + `<tr class="hl"><td colspan="3"><b>Total Línea ${lnLetter} (Sector ${n})</b></td><td><b>${int(totStops)}</b></td><td><b>${fmt(totKm, 2)}</b></td><td><b>${totUnidades} unidades</b></td></tr>`;
+    }).join('');
+    const totalRow = `<tr class="hl"><td colspan="3"><b>Total general cargado (${propSectors.length} sectores · ${grandRoutes} recorridos)</b></td><td><b>${int(grandStops)}</b></td><td><b>${fmt(grandKm, 2)}</b></td><td><b>${grandUnits} unidades</b></td></tr>`;
+    $('#tblProp').innerHTML = '<thead><tr><th>Sector</th><th>Línea</th><th>Recorrido</th><th>Paradas reales</th><th>Longitud (km)</th><th>Unidades Requeridas (flota)</th></tr></thead><tbody>' + bodyHtml + totalRow + '</tbody>';
   }
 
   if ($('#tblL5') && $('#tblL6')) {
@@ -138,6 +170,45 @@
         <li>Entre ambos sectores se pasaría de <b>${fmt(base, 2)} km</b> a <b>${fmt(S5.metod.propuesta + S6.metod.propuesta, 2)} km</b> de red: <b>−${fmt(ahorro, 2)} km (${fmt(ahorro / base * 100)}%)</b>.</li>
         <li>El Sector 5 reduce más (${fmt(r5)}%) que el Sector 6 (${fmt(r6)}%): el 6 tiene mayor superficie y una red actual más extensa por sumarse varias líneas.</li>
         <li>El análisis objetivo de cobertura a 350 metros confirma una cobertura casi total en el tejido residencial urbano, asegurando un servicio de proximidad directo y eficiente.</li></ul></div>`;
+  }
+
+  if ($('#modelTabs') && $('#modelPanels')) {
+    const allSectorNums = [1, 2, 3, 4, 5, 6, 7];
+    const indicators = [
+      'Configuración de red',
+      'Flota en hora pico (07:00 – 09:30)',
+      'Flota en hora no pico / valle',
+      'Tiempo de vuelta (ciclo completo)',
+      'Frecuencia y espera en parada',
+      'Cobertura territorial (≤ 350 m)'
+    ];
+    $('#modelTabs').innerHTML = allSectorNums.map((n, idx) => {
+      const ln = LETTER[n - 1];
+      return `<button class="m-tab ${idx === 0 ? 'on' : ''}" data-sec="${n}">Sector ${n} · Línea ${ln}</button>`;
+    }).join('');
+    $('#modelPanels').innerHTML = allSectorNums.map((n, idx) => {
+      const ln = LETTER[n - 1];
+      const rows = indicators.map(ind => `<tr><td><b>${ind}</b></td><td>—</td><td>—</td><td>—</td></tr>`).join('');
+      return `
+        <div class="model-panel ${idx === 0 ? 'on' : ''}" id="modelSec${n}">
+          <div class="comp-table-card">
+            <h4>Matriz comparativa de variables operativas · Sector ${n} (Línea ${ln})</h4>
+            <div class="table-scroll">
+              <table class="tbl">
+                <thead>
+                  <tr>
+                    <th>Variable / Indicador</th>
+                    <th>Sistema Actual (Diagnóstico)</th>
+                    <th>Modelo Propuesto (Línea ${ln})</th>
+                    <th>Impacto para el Usuario</th>
+                  </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>`;
+    }).join('');
   }
 
   document.querySelectorAll('.m-tab').forEach(b => {
