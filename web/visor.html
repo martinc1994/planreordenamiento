@@ -162,6 +162,24 @@
               <div class="sectors-individual-list" id="propCList"></div>
             </div>
           </div>
+          <!-- SECTOR 4 · PROPUESTA LÍNEA D (RECORRIDOS + PARADAS VINCULADAS) -->
+          <div class="sectors-control-card prop-sector-card prop-d-card">
+            <div class="sectors-master-header">
+              <label class="layer layer-sectors-master"><input type="checkbox" id="L-D"><i class="sw"
+                  style="background:#7c3aed"></i><span>Línea D<small id="propDSubtxt">Sector 4 · 3 recorridos · 247 paradas</small></span></label>
+              <button type="button" class="btn-toggle-sec-sub collapsed" id="btnTogglePropDSub" title="Desplegar u ocultar recorridos de Línea D">
+                <span id="txtTogglePropDSub">Desplegar</span>
+                <svg class="icon-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+            </div>
+            <div class="sectors-subpanel collapsed" id="propDSubpanel">
+              <div class="sectors-quick-bar">
+                <button type="button" class="btn-sec-action" id="btnPropDAll">Todos (3)</button>
+                <button type="button" class="btn-sec-action" id="btnPropDNone">Limpiar</button>
+              </div>
+              <div class="sectors-individual-list" id="propDList"></div>
+            </div>
+          </div>
           <!-- SECTOR 5 · PROPUESTA LÍNEA E (RECORRIDOS + PARADAS VINCULADAS) -->
           <div class="sectors-control-card prop-sector-card prop-e-card">
             <div class="sectors-master-header">
@@ -584,9 +602,9 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="data.js?v=8"></script>
+  <script src="data.js?v=9"></script>
   <script src="relevamientos.js?v=3"></script>
-  <script src="app.js?v=17"></script>
+  <script src="app.js?v=18"></script>
 </body>
 
 </html>

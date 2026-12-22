@@ -18,7 +18,7 @@
   }
   const secNum = f => parseInt(f.properties.Name.split(' ')[1], 10);
   const secs = D.sectores.features.slice().sort((a, b) => secNum(a) - secNum(b));
-  const S1 = D.stats[1], S2 = D.stats[2], S3 = D.stats[3], S5 = D.stats[5], S6 = D.stats[6];
+  const S1 = D.stats[1], S2 = D.stats[2], S3 = D.stats[3], S4 = D.stats[4], S5 = D.stats[5], S6 = D.stats[6];
   const LETTER = 'ABCDEFG';
   const short = s => s.replace('Linea ', 'L');
 
@@ -36,6 +36,9 @@
     'C-10': 10,// Oeste x 25-Oconnor
     'C-11': 8, // San Martin por Poviña
     'C-12': 9, // Agrimensor
+    'D-13': 11,// Smata-San Miguel
+    'D-14': 10,// Smata-Manantial Sur
+    'D-15': 7, // Roca Universidad
     'E-1': 9,  // Manantial Sur
     'E-2': 9,  // San Alberto
     'E-3': 7,  // B° Terán (no contemplado en flota prioritaria)
@@ -511,7 +514,7 @@
     return pal[(f.properties.fid - 1) % pal.length];
   };
 
-  // ---------- PARADAS REALES DE LA PROPUESTA (LÍNEAS A, B, C, E, F) ----------
+  // ---------- PARADAS REALES DE LA PROPUESTA (LÍNEAS A, B, C, D, E, F) ----------
   const LINEA_A_ROUTES = [
     { key: 'A-1', linea: 'A', sector: 1, ramal: 'San Ramon', label: 'San Ramón', color: A_COL[0], sourceFile: 'ParadasLineaAsector1.geojson' },
     { key: 'A-2', linea: 'A', sector: 1, ramal: 'Colombres-Costanera', label: 'Colombres-Costanera', color: A_COL[1], sourceFile: 'ParadasLineaAsector1.geojson' },
@@ -533,6 +536,12 @@
     { key: 'C-12', linea: 'C', sector: 3, ramal: 'Agrimensor', label: 'Agrimensor', color: C_COL[3], sourceFile: 'ParadasLineaC.geojson' }
   ];
 
+  const LINEA_D_ROUTES = [
+    { key: 'D-13', linea: 'D', sector: 4, ramal: 'Smata-San Miguel', label: 'Smata-San Miguel', color: D_COL[0], sourceFile: 'ParadasLineaD.geojson' },
+    { key: 'D-14', linea: 'D', sector: 4, ramal: 'Smata-Manantial Sur', label: 'Smata-Manantial Sur', color: D_COL[1], sourceFile: 'ParadasLineaD.geojson' },
+    { key: 'D-15', linea: 'D', sector: 4, ramal: 'Roca-Universidad', label: 'Roca Universidad', color: D_COL[2], sourceFile: 'ParadasLineaD.geojson' }
+  ];
+
   const LINEA_E_ROUTES = [
     { key: 'E-1', linea: 'E', sector: 5, ramal: 'Manantial Sur', label: 'Manantial Sur', color: E_COL[0], sourceFile: 'paradasLineaE.geojson' },
     { key: 'E-2', linea: 'E', sector: 5, ramal: 'San Alberto', label: 'San Alberto', color: E_COL[1], sourceFile: 'paradasLineaE.geojson' },
@@ -550,6 +559,7 @@
     ...LINEA_A_ROUTES,
     ...LINEA_B_ROUTES,
     ...LINEA_C_ROUTES,
+    ...LINEA_D_ROUTES,
     ...LINEA_E_ROUTES,
     ...LINEA_F_ROUTES
   ];
@@ -605,6 +615,7 @@
   const TOTAL_STOPS_A = LINEA_A_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
   const TOTAL_STOPS_B = LINEA_B_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
   const TOTAL_STOPS_C = LINEA_C_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
+  const TOTAL_STOPS_D = LINEA_D_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
   const TOTAL_STOPS_E = LINEA_E_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
   const TOTAL_STOPS_F = LINEA_F_ROUTES.reduce((acc, r) => acc + getRealStopsForRoute(r.key).length, 0);
 
@@ -754,6 +765,7 @@
     syncSingleProposedSectorUI(1, '#L-A', '#propASubtxt', TOTAL_STOPS_A);
     syncSingleProposedSectorUI(2, '#L-B', '#propBSubtxt', TOTAL_STOPS_B);
     syncSingleProposedSectorUI(3, '#L-C', '#propCSubtxt', TOTAL_STOPS_C);
+    syncSingleProposedSectorUI(4, '#L-D', '#propDSubtxt', TOTAL_STOPS_D);
     syncSingleProposedSectorUI(5, '#L-E', '#propESubtxt', TOTAL_STOPS_E);
     syncSingleProposedSectorUI(6, '#L-F', '#propFSubtxt', TOTAL_STOPS_F);
     checkAnyActiveLayers();
@@ -874,6 +886,7 @@
   renderProposedSectorList(1, '#propAList');
   renderProposedSectorList(2, '#propBList');
   renderProposedSectorList(3, '#propCList');
+  renderProposedSectorList(4, '#propDList');
   renderProposedSectorList(5, '#propEList');
   renderProposedSectorList(6, '#propFList');
 
@@ -1234,6 +1247,27 @@
 
   $('#btnPropCAll')?.addEventListener('click', () => setProposedSectorAll(3, true));
   $('#btnPropCNone')?.addEventListener('click', () => setProposedSectorAll(3, false));
+
+  // Sector 4 · Propuesta Línea D (recorridos + paradas vinculadas)
+  $('#L-D')?.addEventListener('change', e => {
+    const isChecked = e.target.checked;
+    e.target.indeterminate = false;
+    setProposedSectorAll(4, isChecked);
+  });
+
+  $('#btnTogglePropDSub')?.addEventListener('click', e => {
+    e.stopPropagation();
+    const panel = $('#propDSubpanel');
+    const btn = $('#btnTogglePropDSub');
+    const txt = $('#txtTogglePropDSub');
+    if (!panel) return;
+    const nextCollapsed = panel.classList.toggle('collapsed');
+    if (btn) btn.classList.toggle('collapsed', nextCollapsed);
+    if (txt) txt.textContent = nextCollapsed ? 'Desplegar' : 'Contraer';
+  });
+
+  $('#btnPropDAll')?.addEventListener('click', () => setProposedSectorAll(4, true));
+  $('#btnPropDNone')?.addEventListener('click', () => setProposedSectorAll(4, false));
 
   // Sector 5 · Propuesta Línea E (recorridos + paradas vinculadas)
   $('#L-E')?.addEventListener('change', e => {

@@ -32,7 +32,12 @@ def fix(v):
 def feats(name, drop=('path',)):
     out = []
     for f in load(name)['features']:
-        g = shape(f['geometry'])
+        geom = f.get('geometry')
+        if not geom:
+            continue
+        g = shape(geom)
+        if g.is_empty:
+            continue
         p = {k: fix(v) for k, v in f['properties'].items() if k not in drop}
         out.append((g, p))
     return out
@@ -43,11 +48,13 @@ sect = feats('sectores.geojson')
 a1 = feats('RecorridosLineaAsector1.geojson')
 b2 = feats('LB_SECTOR2.geojson')
 c3 = feats('LC_SECTOR3.geojson')
+d4 = feats('LD_SECTOR4.geojson')
 e = feats('LE_SECTOR5act.geojson')
 f6 = feats('LF_SECTOR6.geojson')
 paradas_a_raw = feats('ParadasLineaAsector1.geojson')
 paradas_b_raw = feats('ParadasLineaB.geojson')
 paradas_c_raw = feats('ParadasLineaC.geojson')
+paradas_d_raw = feats('ParadasLineaD.geojson')
 paradas_e_raw = feats('paradasLineaE.geojson')
 paradas_f_raw = feats('ParadasLineaF.geojson')
 
@@ -69,6 +76,10 @@ RAMAL_TO_KEY = {
     'b san martin x poviña': 'C-11',
     'san martin por poviña': 'C-11',
     'agrimensor': 'C-12',
+    'smata-san miguel': 'D-13',
+    'smata-manantial sur': 'D-14',
+    'roca-universidad': 'D-15',
+    'roca universidad': 'D-15',
     'manantial sur': 'E-1',
     'san alberto': 'E-2',
     'b teran': 'E-3',
@@ -111,9 +122,10 @@ def process_paradas(raw_list, default_linea, default_sector):
 paradas_a_items = process_paradas(paradas_a_raw, "A", 1)
 paradas_b_items = process_paradas(paradas_b_raw, "B", 2)
 paradas_c_items = process_paradas(paradas_c_raw, "C", 3)
+paradas_d_items = process_paradas(paradas_d_raw, "D", 4)
 paradas_e_items = process_paradas(paradas_e_raw, "E", 5)
 paradas_f_items = process_paradas(paradas_f_raw, "F", 6)
-paradas_all_items = paradas_a_items + paradas_b_items + paradas_c_items + paradas_e_items + paradas_f_items
+paradas_all_items = paradas_a_items + paradas_b_items + paradas_c_items + paradas_d_items + paradas_e_items + paradas_f_items
 
 paradas_all_items.sort(key=lambda item: (
     item[0].get('route_key', ''),
@@ -154,7 +166,7 @@ def fc(items):
 
 BUF = 300
 res = {}
-proposals = {1: a1, 2: b2, 3: c3, 5: e, 6: f6}
+proposals = {1: a1, 2: b2, 3: c3, 4: d4, 5: e, 6: f6}
 methodology = {
     5: {"actual": 70.11, "propuesta": 56.86, "lineas": ["6", "17", "11"]},
     6: {"actual": 76.8, "propuesta": 69.29, "lineas": ["6", "11", "4", "8", "1", "10"]},
@@ -208,14 +220,14 @@ for n, prop in proposals.items():
 
 def pr(g): return mapping(transform(tr.transform, g.simplify(2)))
 
-# Zonas a más de 350m de la red propuesta en Sectores activos (1, 2, 3, 5 y 6)
+# Zonas a más de 350m de la red propuesta en Sectores activos (1, 2, 3, 4, 5 y 6)
 buf350_prop = unary_union([
     g.simplify(15).buffer(350, quad_segs=4)
-    for g, _ in (a1 + b2 + c3 + e + f6)
+    for g, _ in (a1 + b2 + c3 + d4 + e + f6)
 ])
 
 uncovered_features = []
-for n in (1, 2, 3, 5, 6):
+for n in (1, 2, 3, 4, 5, 6):
     poly = S[n][0]
     diff = poly.difference(buf350_prop).simplify(2)
     polys = [diff] if diff.geom_type == 'Polygon' else list(diff.geoms) if diff.geom_type == 'MultiPolygon' else []
@@ -247,6 +259,7 @@ DATA = {
         [({**p, "sector": 1}, pr(g)) for g, p in a1]
         + [({**p, "sector": 2}, pr(g)) for g, p in b2]
         + [({**p, "sector": 3}, pr(g)) for g, p in c3]
+        + [({**p, "sector": 4}, pr(g)) for g, p in d4]
         + [({**p, "sector": 5}, pr(g)) for g, p in e]
         + [({**p, "sector": 6}, pr(g)) for g, p in f6]
     ),
@@ -258,11 +271,12 @@ os.makedirs(os.path.join(ROOT, 'web'), exist_ok=True)
 with open(os.path.join(ROOT, 'web', 'data.js'), 'w', encoding='utf-8') as fh:
     fh.write('window.DATA = ' + json.dumps(DATA, ensure_ascii=False, separators=(',', ':')) + ';')
 print('actuales total:', len(actual))
-print('sin cobertura features (sectores 1, 2, 3, 5 y 6):', len(uncovered_features))
+print('sin cobertura features (sectores 1, 2, 3, 4, 5 y 6):', len(uncovered_features))
 print(
     'paradas Linea A:', len(paradas_a_items),
     'B:', len(paradas_b_items),
     'C:', len(paradas_c_items),
+    'D:', len(paradas_d_items),
     'E:', len(paradas_e_items),
     'F:', len(paradas_f_items),
     'total:', len(paradas_all_items)
